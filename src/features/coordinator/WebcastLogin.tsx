@@ -6,7 +6,7 @@ import { useActionState, useState, useTransition } from "react";
 
 import { CopyButton } from "@/components/ui/copy-button";
 import { FormField } from "@/components/ui/form-field";
-import type { WebcastLogin as Login } from "@/lib/services";
+import type { WebcastLogin as Login } from "@/lib/av";
 
 import { FormResult } from "./FormResult";
 import { LoginRow } from "./LoginRow";
@@ -21,7 +21,7 @@ export function WebcastLogin(props: {
   reveal: () => Promise<string | null>;
   save: FormAction;
 }) {
-  const t = useTranslations("coordinator.services");
+  const t = useTranslations("coordinator.av");
   const format = useFormatter();
   const [revealing, startReveal] = useTransition();
   const [view, setView] = useState<ViewState>(() =>

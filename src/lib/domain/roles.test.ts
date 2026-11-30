@@ -4,8 +4,10 @@ import { spaceSections } from "./links";
 import {
   allowedSectionsForRole,
   canAccessSection,
+  configurableSections,
   defaultRoleTabPermissions,
   firstAllowedSection,
+  normalizeConfigurableSectionList,
   normalizeSectionList,
   parseCoordinatorRole,
   resolveCoordinatorRole,
@@ -22,31 +24,51 @@ describe("coordinator roles and tab permissions", () => {
     expect(resolveCoordinatorRole("helper", false)).toBe("helper");
   });
 
-  it("normalizes section lists in canonical order, stripping duplicates and unknown keys", () => {
-    expect(normalizeSectionList(["setup", "bogus", "messages", "setup"])).toEqual([
+  it("normalizes section lists in canonical order, keeping configurableSections equal to non-AV spaceSections", () => {
+    expect(configurableSections).toEqual(spaceSections.filter((s) => s !== "av"));
+    expect(normalizeSectionList(["setup", "bogus", "av", "messages", "setup"])).toEqual([
       "messages",
+      "av",
       "setup",
     ]);
+    expect(normalizeConfigurableSectionList(["setup", "bogus", "av", "messages", "setup"])).toEqual(
+      ["messages", "setup"],
+    );
   });
 
-  it("grants admins every section regardless of configured permissions", () => {
+  it("grants admins every section (including av) regardless of configured permissions", () => {
     const restricted = { coordinator: [], helper: [] };
-    expect(allowedSectionsForRole("admin", restricted)).toEqual(spaceSections);
-    expect(canAccessSection("admin", restricted, "setup")).toBe(true);
-    expect(firstAllowedSection("admin", restricted)).toBe("overview");
+    expect(allowedSectionsForRole("admin", restricted, false)).toEqual(spaceSections);
+    expect(canAccessSection("admin", restricted, "setup", false)).toBe(true);
+    expect(canAccessSection("admin", restricted, "av", false)).toBe(true);
+    expect(firstAllowedSection("admin", restricted, false)).toBe("overview");
   });
 
-  it("defaults helper to messages only and coordinator to all sections", () => {
-    expect(allowedSectionsForRole("helper", defaultRoleTabPermissions)).toEqual(["messages"]);
-    expect(canAccessSection("helper", defaultRoleTabPermissions, "messages")).toBe(true);
-    expect(canAccessSection("helper", defaultRoleTabPermissions, "overview")).toBe(false);
-    expect(firstAllowedSection("helper", defaultRoleTabPermissions)).toBe("messages");
-    expect(allowedSectionsForRole("coordinator", defaultRoleTabPermissions)).toEqual(spaceSections);
+  it("gates the av tab strictly to admins and servesAv members", () => {
+    expect(allowedSectionsForRole("coordinator", defaultRoleTabPermissions, false)).toEqual(
+      configurableSections,
+    );
+    expect(allowedSectionsForRole("coordinator", defaultRoleTabPermissions, true)).toEqual(
+      spaceSections,
+    );
+    expect(canAccessSection("coordinator", defaultRoleTabPermissions, "av", false)).toBe(false);
+    expect(canAccessSection("coordinator", defaultRoleTabPermissions, "av", true)).toBe(true);
+
+    expect(allowedSectionsForRole("helper", defaultRoleTabPermissions, false)).toEqual([
+      "messages",
+    ]);
+    expect(allowedSectionsForRole("helper", defaultRoleTabPermissions, true)).toEqual([
+      "messages",
+      "av",
+    ]);
+    expect(canAccessSection("helper", defaultRoleTabPermissions, "av", false)).toBe(false);
+    expect(canAccessSection("helper", defaultRoleTabPermissions, "av", true)).toBe(true);
   });
 
-  it("returns null when a role has zero allowed sections", () => {
+  it("returns null or av fallback when a role has zero configurable sections", () => {
     const perms = { coordinator: ["overview"] as const, helper: [] as const };
-    expect(firstAllowedSection("helper", perms)).toBeNull();
-    expect(canAccessSection("helper", perms, "messages")).toBe(false);
+    expect(firstAllowedSection("helper", perms, false)).toBeNull();
+    expect(firstAllowedSection("helper", perms, true)).toBe("av");
+    expect(canAccessSection("helper", perms, "messages", false)).toBe(false);
   });
 });

@@ -9,7 +9,7 @@ import { Panel } from "@/components/ui/panel";
 import { configurableRoles, type RoleTabPermissions } from "@/lib/domain/roles";
 
 import { FormResult } from "./FormResult";
-import { coordinatorSections } from "./sections";
+import { configurableCoordinatorSections } from "./sections";
 import type { FormAction, FormState } from "./types";
 
 // Lets admins choose which coordination tabs Coordinators and Helpers see.
@@ -65,7 +65,7 @@ export function RoleTabAccessForm(props: { permissions: RoleTabPermissions; acti
               </Table.Row>
             </Table.Header>
             <Table.Body>
-              {coordinatorSections.map((s) => (
+              {configurableCoordinatorSections.map((s) => (
                 <Table.Row key={s.key} bg="transparent">
                   <Table.Cell as="th" scope="row" fontWeight="normal">
                     <Text fontWeight="medium">{tNav(s.key)}</Text>

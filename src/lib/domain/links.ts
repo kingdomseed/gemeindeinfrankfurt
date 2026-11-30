@@ -7,6 +7,7 @@ export const spaceSections = [
   "messages",
   "testing",
   "services",
+  "av",
   "emails",
   "report",
   "setup",

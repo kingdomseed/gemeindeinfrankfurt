@@ -6,10 +6,29 @@ export type CoordinatorRole = (typeof coordinatorRoles)[number];
 export const configurableRoles = ["coordinator", "helper"] as const;
 export type ConfigurableRole = (typeof configurableRoles)[number];
 
-export type RoleTabPermissions = Readonly<Record<ConfigurableRole, readonly SectionKey[]>>;
+// Tabs configurable per role in Setup -> Team. "av" is excluded because it is
+// strictly gated to Admins and members marked serves_av.
+export const configurableSections = [
+  "overview",
+  "registrations",
+  "outlines",
+  "groups",
+  "attendance",
+  "messages",
+  "testing",
+  "services",
+  "emails",
+  "report",
+  "setup",
+] as const;
+export type ConfigurableSectionKey = (typeof configurableSections)[number];
+
+export type RoleTabPermissions = Readonly<
+  Record<ConfigurableRole, readonly ConfigurableSectionKey[]>
+>;
 
 export const defaultRoleTabPermissions: RoleTabPermissions = {
-  coordinator: spaceSections,
+  coordinator: configurableSections,
   helper: ["messages"],
 };
 
@@ -30,27 +49,42 @@ export function normalizeSectionList(tabs: readonly string[]): SectionKey[] {
   return spaceSections.filter((s) => allowed.has(s));
 }
 
-// Admins always have access to every section so they cannot lock themselves out.
+// Filters to valid role-configurable SectionKeys in canonical order (never includes "av").
+export function normalizeConfigurableSectionList(
+  tabs: readonly string[],
+): ConfigurableSectionKey[] {
+  const allowed = new Set(tabs);
+  return configurableSections.filter((s) => allowed.has(s));
+}
+
+// Admins always have access to every section; "av" is strictly limited to admins
+// and members serving in AV regardless of role tab permissions.
 export function allowedSectionsForRole(
   role: CoordinatorRole,
   permissions: RoleTabPermissions,
+  servesAv = false,
 ): readonly SectionKey[] {
   if (role === "admin") return spaceSections;
-  return normalizeSectionList(permissions[role]);
+  const allowed = new Set<SectionKey>(normalizeConfigurableSectionList(permissions[role]));
+  if (servesAv) allowed.add("av");
+  return spaceSections.filter((s) => allowed.has(s));
 }
 
 export function canAccessSection(
   role: CoordinatorRole,
   permissions: RoleTabPermissions,
   section: SectionKey,
+  servesAv = false,
 ): boolean {
   if (role === "admin") return true;
-  return permissions[role].includes(section);
+  if (section === "av") return servesAv;
+  return permissions[role].some((s) => s === section);
 }
 
 export function firstAllowedSection(
   role: CoordinatorRole,
   permissions: RoleTabPermissions,
+  servesAv = false,
 ): SectionKey | null {
-  return allowedSectionsForRole(role, permissions)[0] ?? null;
+  return allowedSectionsForRole(role, permissions, servesAv)[0] ?? null;
 }

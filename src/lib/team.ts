@@ -4,7 +4,7 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { loadCurrentCoordinator, type CoordinatorClient } from "@/lib/auth";
 import {
   configurableRoles,
-  normalizeSectionList,
+  normalizeConfigurableSectionList,
   resolveCoordinatorRole,
   type CoordinatorRole,
   type RoleTabPermissions,
@@ -118,7 +118,7 @@ export async function saveRoleTabPermissions(permissions: RoleTabPermissions): P
   const updatedAt = new Date().toISOString();
   const rows = configurableRoles.map((role) => ({
     role,
-    tabs: normalizeSectionList(permissions[role]),
+    tabs: normalizeConfigurableSectionList(permissions[role]),
     updated_at: updatedAt,
   }));
   const { error } = await createAdminClient()

@@ -46,6 +46,92 @@ export type Database = {
           },
         ];
       };
+      av_assignments: {
+        Row: {
+          created_at: string;
+          position: number;
+          serving_one_id: string;
+          session_id: string;
+          station_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          position?: number;
+          serving_one_id: string;
+          session_id: string;
+          station_id: string;
+        };
+        Update: {
+          created_at?: string;
+          position?: number;
+          serving_one_id?: string;
+          session_id?: string;
+          station_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "av_assignments_serving_one_id_fkey";
+            columns: ["serving_one_id"];
+            isOneToOne: false;
+            referencedRelation: "serving_ones";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "av_assignments_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "av_assignments_station_id_fkey";
+            columns: ["station_id"];
+            isOneToOne: false;
+            referencedRelation: "av_stations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      av_stations: {
+        Row: {
+          category: string;
+          created_at: string;
+          id: string;
+          kind: string | null;
+          name: string;
+          sort_order: number;
+          training_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          category?: string;
+          created_at?: string;
+          id?: string;
+          kind?: string | null;
+          name: string;
+          sort_order?: number;
+          training_id: string;
+        };
+        Update: {
+          category?: string;
+          created_at?: string;
+          id?: string;
+          kind?: string | null;
+          name?: string;
+          sort_order?: number;
+          training_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "av_stations_training_id_fkey";
+            columns: ["training_id"];
+            isOneToOne: false;
+            referencedRelation: "trainings";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       coordinators: {
         Row: {
           created_at: string;
@@ -1025,6 +1111,18 @@ export type Database = {
         Returns: undefined;
       };
       add_serving_one: { Args: { p_name: string; p_training: string }; Returns: string };
+      assign_av_person: {
+        Args: { p_serving_one: string; p_session: string; p_station: string };
+        Returns: undefined;
+      };
+      assign_av_registration: {
+        Args: { p_registration: string; p_session: string; p_slot: string; p_station: string };
+        Returns: string;
+      };
+      assign_av_unregistered: {
+        Args: { p_name: string; p_session: string; p_station: string };
+        Returns: string;
+      };
       assign_service_registration: {
         Args: { p_registration: string; p_service: string; p_slot: string };
         Returns: string;
@@ -1074,6 +1172,7 @@ export type Database = {
         }[];
       };
       is_coordinator: { Args: Record<PropertyKey, never>; Returns: boolean };
+      is_coordinator_admin: { Args: Record<PropertyKey, never>; Returns: boolean };
       link_serving_one: {
         Args: { p_registration: string; p_serving_one: string; p_slot: string };
         Returns: string;
@@ -1180,6 +1279,10 @@ export type Database = {
       };
       sync_service_responsible_names: { Args: { p_service: string }; Returns: undefined };
       sync_services_for_serving_one: { Args: { p_serving_one: string }; Returns: undefined };
+      unassign_av_person: {
+        Args: { p_serving_one: string; p_session: string; p_station: string };
+        Returns: undefined;
+      };
       unassign_service_responsible: {
         Args: { p_service: string; p_serving_one: string };
         Returns: undefined;

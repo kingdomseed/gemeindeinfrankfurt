@@ -3,9 +3,7 @@
 import { refresh } from "next/cache";
 import { z } from "zod";
 
-import type { FormState } from "@/features/coordinator/types";
 import { requireSectionAuth } from "@/lib/auth";
-import { revealWebcastPassword, saveWebcastLogin } from "@/lib/services";
 
 const id = z.uuid();
 const slot = z.enum(["primary", "partner"]);
@@ -173,36 +171,4 @@ export async function removeService(form: FormData) {
   const { error } = await supabase.from("services").delete().eq("id", serviceId);
   if (error) throw error;
   refresh();
-}
-
-// The webcast password, for a coordinator serving in AV. Logged each time.
-export async function showWebcastPassword(rawTrainingId: string) {
-  const supabase = await requireSectionAuth("services");
-  return revealWebcastPassword(supabase, id.parse(rawTrainingId));
-}
-
-const login = z.object({
-  website: z.url().max(500),
-  user_name: z.string().trim().min(1).max(200),
-  password: z.string().max(200),
-});
-
-// Stores a new webcast login from Lebensstrom. Only AV coordinators may.
-export async function updateWebcastLogin(
-  rawTrainingId: string,
-  _prev: FormState,
-  form: FormData,
-): Promise<FormState> {
-  const supabase = await requireSectionAuth("services");
-  const { data: av } = await supabase.rpc("serves_av");
-  if (av !== true) return { status: "error" };
-  const parsed = login.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { status: "error" };
-  await saveWebcastLogin(supabase, id.parse(rawTrainingId), {
-    website: parsed.data.website,
-    userName: parsed.data.user_name,
-    password: parsed.data.password,
-  });
-  refresh();
-  return { status: "saved" };
 }

@@ -8,7 +8,7 @@ import {
   canAccessSection,
   configurableRoles,
   defaultRoleTabPermissions,
-  normalizeSectionList,
+  normalizeConfigurableSectionList,
   resolveCoordinatorRole,
   type CoordinatorRole,
   type RoleTabPermissions,
@@ -80,7 +80,7 @@ export const loadRoleTabPermissions = cache(
     const { data, error } = await supabase.from("role_permissions").select("role, tabs");
     if (error) throw error;
     const rows = z.array(rolePermissionRow).parse(data);
-    const byRole = new Map(rows.map((r) => [r.role, normalizeSectionList(r.tabs)]));
+    const byRole = new Map(rows.map((r) => [r.role, normalizeConfigurableSectionList(r.tabs)]));
     return {
       coordinator: byRole.get("coordinator") ?? [...defaultRoleTabPermissions.coordinator],
       helper: byRole.get("helper") ?? [...defaultRoleTabPermissions.helper],
@@ -103,20 +103,37 @@ export const loadAccessContext = cache(
     return {
       currentUser,
       permissions,
-      allowedSections: currentUser ? allowedSectionsForRole(currentUser.role, permissions) : [],
+      allowedSections: currentUser
+        ? allowedSectionsForRole(currentUser.role, permissions, currentUser.servesAv)
+        : [],
     };
   },
 );
 
-// For server actions scoped to one workspace section: verifies both membership
-// and role permission to that section before mutating data.
+// For server actions scoped to one workspace section: verifies membership, role
+// permission, and AV-specific access before mutating data.
 export async function requireSectionAuth(section: SectionKey): Promise<CoordinatorClient> {
   const supabase = await requireAuth();
   const access = await loadAccessContext(supabase);
   if (
     !access.currentUser ||
-    !canAccessSection(access.currentUser.role, access.permissions, section)
+    !canAccessSection(
+      access.currentUser.role,
+      access.permissions,
+      section,
+      access.currentUser.servesAv,
+    )
   ) {
+    throw new Error("Forbidden");
+  }
+  return supabase;
+}
+
+// For server actions strictly reserved for admins (e.g. AV scheduling & station edits).
+export async function requireAdminAuth(): Promise<CoordinatorClient> {
+  const supabase = await requireAuth();
+  const currentUser = await loadCurrentCoordinator(supabase);
+  if (!currentUser?.isAdmin) {
     throw new Error("Forbidden");
   }
   return supabase;

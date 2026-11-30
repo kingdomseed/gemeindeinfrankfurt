@@ -1,12 +1,9 @@
-import { Heading, HStack, Stack } from "@chakra-ui/react";
+import { Heading, Stack } from "@chakra-ui/react";
 import { getTranslations } from "next-intl/server";
 
-import { Notice } from "@/components/ui/notice";
 import { PageHeading } from "@/components/ui/page-heading";
-import { StatusTag } from "@/components/ui/status-tag";
 import { ServiceList } from "@/features/coordinator/ServiceList";
 import { ServingOnesPanel } from "@/features/coordinator/ServingOnesPanel";
-import { WebcastLogin } from "@/features/coordinator/WebcastLogin";
 import { requireLocale } from "@/i18n/locale";
 import { canAccessSection } from "@/lib/domain/roles";
 import { buildServiceCandidates, registrationPeople } from "@/lib/domain/serving-ones";
@@ -22,9 +19,7 @@ import {
   removeService,
   removeServiceResponsible,
   removeServingOne,
-  showWebcastPassword,
   unlinkServingOne,
-  updateWebcastLogin,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -52,7 +47,12 @@ export default async function ServicesPage({ params }: Props) {
     servingOnes: page.servingOnes,
     locale,
   });
-  const canViewRegistrations = canAccessSection(currentUser.role, permissions, "registrations");
+  const canViewRegistrations = canAccessSection(
+    currentUser.role,
+    permissions,
+    "registrations",
+    currentUser.servesAv,
+  );
 
   return (
     <Stack gap="10" maxW="3xl">
@@ -90,27 +90,6 @@ export default async function ServicesPage({ params }: Props) {
             remove: removeServingOne,
           }}
         />
-      </Stack>
-      <Stack as="section" aria-labelledby="webcast-heading" gap="3">
-        <HStack gap="3" wrap="wrap">
-          <Heading as="h2" id="webcast-heading" size="xl">
-            {t("webcastTitle")}
-          </Heading>
-          <StatusTag tone="brand">{t("avOnly")}</StatusTag>
-        </HStack>
-        {page.servesAv ? (
-          <WebcastLogin
-            login={page.login}
-            reveal={showWebcastPassword.bind(null, trainingId)}
-            save={updateWebcastLogin.bind(null, trainingId)}
-          />
-        ) : (
-          <Notice tone="neutral">
-            {page.avNames.length > 0
-              ? t("notAv", { names: page.avNames.join(", ") })
-              : t("notAvNobody")}
-          </Notice>
-        )}
       </Stack>
     </Stack>
   );
