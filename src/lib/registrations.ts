@@ -243,6 +243,7 @@ export type StoredRegistrationRecord = {
 
 export type SaveRegistrationResult = "saved" | "stale" | "not_found";
 export type CancelRegistrationResult = "cancelled" | "not_found";
+export type MergeRegistrationsResult = "merged" | "not_found";
 export type SavePaymentResult = "saved" | "stale" | "not_found";
 
 export type RegistrationStore<TClient = CoordinatorClient> = {
@@ -273,6 +274,11 @@ export type RegistrationStore<TClient = CoordinatorClient> = {
     replaceSessions: boolean;
   }) => Promise<SaveRegistrationResult>;
   cancelRegistration: (args: { client?: TClient; id: string }) => Promise<CancelRegistrationResult>;
+  mergeRegistrations: (args: {
+    client: TClient;
+    keepId: string;
+    duplicateId: string;
+  }) => Promise<MergeRegistrationsResult>;
   savePayment: (args: {
     client: TClient;
     id: string;
@@ -320,6 +326,7 @@ export type RegistrationLifecycleDeps<TClient = CoordinatorClient> = {
 
 const saveResultSchema = z.enum(["saved", "stale", "not_found"]);
 const cancelResultSchema = z.enum(["cancelled", "not_found"]);
+const mergeResultSchema = z.enum(["merged", "not_found"]);
 const paymentResultSchema = z.enum(["saved", "stale", "not_found"]);
 const uuidSchema = z.uuid();
 
@@ -421,6 +428,14 @@ function createSupabaseStore(): RegistrationStore {
       const { data, error } = await db.rpc("cancel_registration", { p_id: id });
       if (error) throw error;
       return cancelResultSchema.parse(data);
+    },
+    async mergeRegistrations({ client, keepId, duplicateId }) {
+      const { data, error } = await client.rpc("merge_registrations", {
+        p_keep: keepId,
+        p_duplicate: duplicateId,
+      });
+      if (error) throw error;
+      return mergeResultSchema.parse(data);
     },
     async savePayment({ client, id, expectedUpdatedAt, plan }) {
       const { data, error } = await client.rpc("save_registration_payment", {
@@ -610,6 +625,7 @@ export function createRegistrationLifecycle<TClient = CoordinatorClient>(
     async coordinatorCancelRegistration(
       client: TClient,
       registrationId: string,
+      options?: { sendEmail?: boolean },
     ): Promise<CancelState> {
       const existing = await store.findForCoordinator(client, registrationId);
       if (!existing || existing.status === "cancelled") return { status: "error" };
@@ -617,14 +633,36 @@ export function createRegistrationLifecycle<TClient = CoordinatorClient>(
       const result = await store.cancelRegistration({ client, id: registrationId });
       if (result !== "cancelled") return { status: "error" };
 
-      await mail.sendCancellation({
-        locale: existing.locale,
-        training: await store.getTrainingById(existing.training_id),
-        registrationId,
-        email: existing.email,
-        firstName: existing.first_name,
-      });
+      if (options?.sendEmail !== false) {
+        await mail.sendCancellation({
+          locale: existing.locale,
+          training: await store.getTrainingById(existing.training_id),
+          registrationId,
+          email: existing.email,
+          firstName: existing.first_name,
+        });
+      }
       return { status: "cancelled" };
+    },
+
+    async coordinatorMergeRegistrations(
+      client: TClient,
+      actorName: string,
+      args: { keepId: string; duplicateId: string; sendEditLink: boolean },
+    ): Promise<{ status: "merged"; keptId: string } | { status: "error" }> {
+      if (args.keepId === args.duplicateId) return { status: "error" };
+      const result = await store.mergeRegistrations({
+        client,
+        keepId: args.keepId,
+        duplicateId: args.duplicateId,
+      });
+      if (result !== "merged") return { status: "error" };
+
+      if (args.sendEditLink) {
+        const sent = await this.coordinatorSendEditLink(client, actorName, args.keepId);
+        if (sent.status !== "saved") return { status: "error" };
+      }
+      return { status: "merged", keptId: args.keepId };
     },
 
     async coordinatorSavePayment(
@@ -756,8 +794,17 @@ export function coordinatorUpdateRegistration(
 export function coordinatorCancelRegistration(
   supabase: CoordinatorClient,
   registrationId: string,
+  options?: { sendEmail?: boolean },
 ): Promise<CancelState> {
-  return lifecycle().coordinatorCancelRegistration(supabase, registrationId);
+  return lifecycle().coordinatorCancelRegistration(supabase, registrationId, options);
+}
+
+export function coordinatorMergeRegistrations(
+  supabase: CoordinatorClient,
+  actorName: string,
+  args: { keepId: string; duplicateId: string; sendEditLink: boolean },
+): Promise<{ status: "merged"; keptId: string } | { status: "error" }> {
+  return lifecycle().coordinatorMergeRegistrations(supabase, actorName, args);
 }
 
 export function coordinatorSavePayment(

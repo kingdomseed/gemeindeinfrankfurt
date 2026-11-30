@@ -78,7 +78,7 @@ export async function loadRegistrationDetail(supabase: CoordinatorClient, id: st
   const [registration, events] = await Promise.all([
     supabase
       .from("registrations")
-      .select("*, registration_sessions(session_id)")
+      .select("*, localities(name), training_sites(name), registration_sessions(session_id)")
       .eq("id", id)
       .maybeSingle(),
     supabase
@@ -94,6 +94,30 @@ export async function loadRegistrationDetail(supabase: CoordinatorClient, id: st
 }
 
 export type RegistrationDetail = NonNullable<Awaited<ReturnType<typeof loadRegistrationDetail>>>;
+
+const MERGEABLE_COLUMNS =
+  "id, created_at, first_name, last_name, partner_first_name, partner_last_name, email, phone, seat_type, group_language, outline_language, second_outline_language, other_locality, waiver, fee_paid, outline_paid, comments, localities(name), training_sites(name), registration_sessions(session_id)";
+
+// Other active registrations in the same training, for duplicate merging.
+export async function loadMergeableRegistrations(
+  supabase: CoordinatorClient,
+  trainingId: string,
+  excludeId: string,
+) {
+  const { data, error } = await supabase
+    .from("registrations")
+    .select(MERGEABLE_COLUMNS)
+    .eq("training_id", trainingId)
+    .eq("status", "active")
+    .neq("id", excludeId)
+    .order("last_name")
+    .order("first_name")
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+export type MergeableRegistration = Awaited<ReturnType<typeof loadMergeableRegistrations>>[number];
 
 export type RecentEvent = RegistrationEvent & {
   registration: { id: string; first_name: string; last_name: string };

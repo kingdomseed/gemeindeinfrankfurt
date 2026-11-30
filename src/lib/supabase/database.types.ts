@@ -1178,6 +1178,7 @@ export type Database = {
         Returns: string;
       };
       merge_or_unlink_serving_one: { Args: { p_serving_one: string }; Returns: string };
+      merge_registrations: { Args: { p_duplicate: string; p_keep: string }; Returns: string };
       move_study_group_member: {
         Args: { p_group: string; p_registration: string };
         Returns: undefined;

@@ -95,13 +95,53 @@ export function paymentCounts(rows: readonly PaidRow[]): PaymentCounts {
 
 type Identity = { id: string; first_name: string; last_name: string; email: string };
 
+function cleanIdentityText(value: string): string {
+  return value.trim().toLowerCase();
+}
+
 // Ids of active registrations that share a name and email with another one,
 // which usually means someone sent the form twice.
 export function possibleDuplicates(rows: readonly Identity[]): Set<string> {
   const byKey = new Map<string, string[]>();
   for (const r of rows) {
-    const key = [r.first_name, r.last_name, r.email].map((s) => s.trim().toLowerCase()).join("|");
+    const key = [r.first_name, r.last_name, r.email].map(cleanIdentityText).join("|");
     byKey.set(key, [...(byKey.get(key) ?? []), r.id]);
   }
   return new Set([...byKey.values()].filter((ids) => ids.length > 1).flat());
+}
+
+// Ranks active registrations for duplicate merging: exact name+email first,
+// then same email or same full name, then everyone else alphabetically.
+export function findDuplicateCandidates<T extends Identity>(
+  current: T,
+  others: readonly T[],
+  locale: string,
+): { suggested: readonly T[]; others: readonly T[] } {
+  const targetEmail = cleanIdentityText(current.email);
+  const targetName = `${cleanIdentityText(current.first_name)}|${cleanIdentityText(current.last_name)}`;
+
+  const compare = (a: T, b: T) =>
+    cleanIdentityText(a.last_name).localeCompare(cleanIdentityText(b.last_name), locale) ||
+    cleanIdentityText(a.first_name).localeCompare(cleanIdentityText(b.first_name), locale);
+
+  const scored: { row: T; score: number }[] = [];
+  const rest: T[] = [];
+
+  for (const row of others) {
+    if (row.id === current.id) continue;
+    const emailMatch = cleanIdentityText(row.email) === targetEmail;
+    const nameMatch =
+      `${cleanIdentityText(row.first_name)}|${cleanIdentityText(row.last_name)}` === targetName;
+    const score = (nameMatch ? 1 : 0) + (emailMatch ? 2 : 0);
+    if (score > 0) scored.push({ row, score });
+    else rest.push(row);
+  }
+
+  scored.sort((a, b) => b.score - a.score || compare(a.row, b.row));
+  rest.sort(compare);
+
+  return {
+    suggested: scored.map((entry) => entry.row),
+    others: rest,
+  };
 }

@@ -18,3 +18,5 @@ export type FormState = {
 
 // A coordinator form's server action, as useActionState calls it.
 export type FormAction = (prev: FormState, form: FormData) => Promise<FormState>;
+
+export type MergeState = { status: "idle" | "merged" | "error" };

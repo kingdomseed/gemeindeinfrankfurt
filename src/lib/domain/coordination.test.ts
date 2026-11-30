@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { fromBerlinWallTime, toBerlinWallTime } from "./berlin-time";
 import {
   daysUntil,
+  findDuplicateCandidates,
   paymentCounts,
   possibleDuplicates,
   seatCounts,
@@ -93,6 +94,28 @@ describe("possibleDuplicates", () => {
       { id: "c", first_name: "Anna", last_name: "Beispiel", email: "other@example.com" },
     ]);
     expect([...ids].toSorted()).toEqual(["a", "b"]);
+  });
+
+  it("ranks exact name+email matches before same-email, same-name, and other registrants", () => {
+    const current = {
+      id: "cur",
+      first_name: "Anna",
+      last_name: "Beispiel",
+      email: "anna@example.com",
+    };
+    const result = findDuplicateCandidates(
+      current,
+      [
+        current,
+        { id: "other", first_name: "Lukas", last_name: "Ziegler", email: "lukas@example.com" },
+        { id: "nameOnly", first_name: "anna", last_name: "Beispiel ", email: "new@example.com" },
+        { id: "emailOnly", first_name: "Paul", last_name: "Beispiel", email: "ANNA@example.com" },
+        { id: "exact", first_name: "Anna ", last_name: "beispiel", email: "anna@example.com" },
+      ],
+      "de",
+    );
+    expect(result.suggested.map((r) => r.id)).toEqual(["exact", "emailOnly", "nameOnly"]);
+    expect(result.others.map((r) => r.id)).toEqual(["other"]);
   });
 });
 

@@ -143,6 +143,7 @@ function makeHarness(
     byCoordinator?: StoredRegistrationRecord | null;
     saveResult?: "saved" | "stale" | "not_found";
     cancelResult?: "cancelled" | "not_found";
+    mergeResult?: "merged" | "not_found";
     paymentResult?: "saved" | "stale" | "not_found";
     groupPlaceError?: Error;
     sendConfirmationError?: Error;
@@ -152,6 +153,7 @@ function makeHarness(
   const placed: Parameters<RegistrationStore<FakeClient>["placeInStudyGroup"]>[0][] = [];
   const saved: Parameters<RegistrationStore<FakeClient>["saveRegistration"]>[0][] = [];
   const cancelled: Parameters<RegistrationStore<FakeClient>["cancelRegistration"]>[0][] = [];
+  const merged: Parameters<RegistrationStore<FakeClient>["mergeRegistrations"]>[0][] = [];
   const payments: Parameters<RegistrationStore<FakeClient>["savePayment"]>[0][] = [];
   const replacedTokens: Parameters<RegistrationStore<FakeClient>["replaceEditToken"]>[0][] = [];
   const confirmations: Parameters<
@@ -166,6 +168,7 @@ function makeHarness(
     placed,
     saved,
     cancelled,
+    merged,
     payments,
     replacedTokens,
     confirmations,
@@ -209,6 +212,10 @@ function makeHarness(
     cancelRegistration(args) {
       cancelled.push(args);
       return Promise.resolve(options.cancelResult ?? "cancelled");
+    },
+    mergeRegistrations(args) {
+      merged.push(args);
+      return Promise.resolve(options.mergeResult ?? "merged");
     },
     savePayment(args) {
       payments.push(args);
@@ -423,7 +430,7 @@ describe("createRegistrationLifecycle", () => {
     expect(calls.confirmations).toHaveLength(0);
   });
 
-  it("emails cancellation in registrant locale on coordinator cancel", async () => {
+  it("emails cancellation in registrant locale on coordinator cancel, or cancels silently", async () => {
     const { lifecycle, calls } = makeHarness({
       byCoordinator: storedRecord({ locale: "ru", email: "ru@example.test", first_name: "Ivan" }),
     });
@@ -433,6 +440,55 @@ describe("createRegistrationLifecycle", () => {
     expect(calls.cancelled[0]?.client).toBe(FAKE_CLIENT);
     expect(calls.cancellations[0]?.locale).toBe("ru");
     expect(calls.cancellations[0]?.email).toBe("ru@example.test");
+
+    const silent = makeHarness({
+      byCoordinator: storedRecord({ locale: "de", email: "de@example.test", first_name: "Anna" }),
+    });
+    expect(
+      await silent.lifecycle.coordinatorCancelRegistration(FAKE_CLIENT, REG_ID, {
+        sendEmail: false,
+      }),
+    ).toEqual({ status: "cancelled" });
+    expect(silent.calls.cancelled).toHaveLength(1);
+    expect(silent.calls.cancellations).toHaveLength(0);
+  });
+
+  it("merges duplicate registrations silently or optionally sends a new edit link", async () => {
+    const silent = makeHarness();
+    const res = await silent.lifecycle.coordinatorMergeRegistrations(FAKE_CLIENT, "Admin", {
+      keepId: REG_ID,
+      duplicateId: "22222222-2222-4222-8222-222222222222",
+      sendEditLink: false,
+    });
+    expect(res).toEqual({ status: "merged", keptId: REG_ID });
+    expect(silent.calls.merged).toEqual([
+      { client: FAKE_CLIENT, keepId: REG_ID, duplicateId: "22222222-2222-4222-8222-222222222222" },
+    ]);
+    expect(silent.calls.confirmations).toHaveLength(0);
+    expect(silent.calls.cancellations).toHaveLength(0);
+
+    const withLink = makeHarness({
+      byCoordinator: storedRecord({ id: REG_ID, email: "keep@example.test" }),
+    });
+    expect(
+      await withLink.lifecycle.coordinatorMergeRegistrations(FAKE_CLIENT, "Admin", {
+        keepId: REG_ID,
+        duplicateId: "22222222-2222-4222-8222-222222222222",
+        sendEditLink: true,
+      }),
+    ).toEqual({ status: "merged", keptId: REG_ID });
+    expect(withLink.calls.confirmations).toHaveLength(1);
+    expect(withLink.calls.replacedTokens).toHaveLength(1);
+    expect(withLink.calls.cancellations).toHaveLength(0);
+
+    const missing = makeHarness({ mergeResult: "not_found" });
+    expect(
+      await missing.lifecycle.coordinatorMergeRegistrations(FAKE_CLIENT, "Admin", {
+        keepId: REG_ID,
+        duplicateId: "22222222-2222-4222-8222-222222222222",
+        sendEditLink: true,
+      }),
+    ).toEqual({ status: "error" });
   });
 
   it("computes payment plan in Berlin time and respects stale checks", async () => {
