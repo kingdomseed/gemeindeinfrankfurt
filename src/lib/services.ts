@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 
 import { currentCoordinatorName, type CoordinatorClient } from "@/lib/auth";
+import type { ServiceResponsible, ServingOneRecord } from "@/lib/domain/serving-ones";
 
 export const serviceKinds = [
   "tech",
@@ -23,14 +24,16 @@ export const serviceKinds = [
 export type ServiceKind = (typeof serviceKinds)[number];
 
 const kind = z.enum(serviceKinds).nullable();
-const responsibleList = z.array(z.string());
+const slotSchema = z.enum(["primary", "partner"]).nullable();
+
+export type ServingOne = ServingOneRecord;
 
 export type Service = {
   id: string;
   // Null for a service a coordinator added; its name is then `name`.
   kind: ServiceKind | null;
   name: string;
-  responsibleOnes: readonly string[];
+  responsibleOnes: readonly ServiceResponsible[];
 };
 
 export type WebcastLogin = {
@@ -40,17 +43,28 @@ export type WebcastLogin = {
   changedAt: string;
 };
 
-// The services page: the services in order, the coordinators (who serves in
-// AV, and whether the signed-in one does), and the webcast login without its
-// password, which only AV coordinators can read at all.
+// The services page: services with their assigned serving ones (registered or
+// unlinked), all serving ones for manual linking, coordinators, and the webcast
+// login without its password.
 export async function loadServices(supabase: CoordinatorClient, trainingId: string) {
-  const [services, coordinators, me, login] = await Promise.all([
+  const [services, servingOnesRes, responsiblesRes, coordinators, me, login] = await Promise.all([
     supabase
       .from("services")
-      .select("id, kind, name, responsible_ones")
+      .select("id, kind, name")
       .eq("training_id", trainingId)
       .order("sort_order")
       .order("name"),
+    supabase
+      .from("serving_ones")
+      .select("id, name, registration_id, registration_slot")
+      .eq("training_id", trainingId)
+      .order("name"),
+    supabase
+      .from("service_responsibles")
+      .select("service_id, serving_one_id, position, created_at, services!inner(training_id)")
+      .eq("services.training_id", trainingId)
+      .order("position")
+      .order("created_at"),
     supabase.from("coordinators").select("user_id, display_name, serves_av").order("display_name"),
     supabase.auth.getUser(),
     supabase
@@ -60,16 +74,42 @@ export async function loadServices(supabase: CoordinatorClient, trainingId: stri
       .maybeSingle(),
   ]);
   if (services.error) throw services.error;
+  if (servingOnesRes.error) throw servingOnesRes.error;
+  if (responsiblesRes.error) throw responsiblesRes.error;
   if (coordinators.error) throw coordinators.error;
   if (login.error) throw login.error;
+
+  const servingOnes: ServingOne[] = servingOnesRes.data.map((row) => ({
+    id: row.id,
+    name: row.name,
+    registrationId: row.registration_id,
+    registrationSlot: slotSchema.parse(row.registration_slot),
+  }));
+  const byId = new Map(servingOnes.map((so) => [so.id, so]));
+  const assignedByService = new Map<string, ServiceResponsible[]>();
+
+  for (const link of responsiblesRes.data) {
+    const so = byId.get(link.serving_one_id);
+    if (!so) continue;
+    const list = assignedByService.get(link.service_id) ?? [];
+    list.push({
+      servingOneId: so.id,
+      name: so.name,
+      registrationId: so.registrationId,
+      registrationSlot: so.registrationSlot,
+    });
+    assignedByService.set(link.service_id, list);
+  }
+
   const myId = me.data.user?.id;
   return {
     services: services.data.map((s): Service => ({
       id: s.id,
       kind: kind.parse(s.kind),
       name: s.name,
-      responsibleOnes: responsibleList.parse(s.responsible_ones),
+      responsibleOnes: assignedByService.get(s.id) ?? [],
     })),
+    servingOnes,
     coordinatorNames: coordinators.data.map((c) => c.display_name),
     avNames: coordinators.data.filter((c) => c.serves_av).map((c) => c.display_name),
     servesAv: coordinators.data.some((c) => c.user_id === myId && c.serves_av),

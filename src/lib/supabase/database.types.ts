@@ -492,6 +492,43 @@ export type Database = {
         };
         Relationships: [];
       };
+      service_responsibles: {
+        Row: {
+          created_at: string;
+          position: number;
+          service_id: string;
+          serving_one_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          position?: number;
+          service_id: string;
+          serving_one_id: string;
+        };
+        Update: {
+          created_at?: string;
+          position?: number;
+          service_id?: string;
+          serving_one_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "service_responsibles_service_id_fkey";
+            columns: ["service_id"];
+            isOneToOne: false;
+            referencedRelation: "services";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "service_responsibles_serving_one_id_fkey";
+            columns: ["serving_one_id"];
+            isOneToOne: false;
+            referencedRelation: "serving_ones";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       services: {
         Row: {
           id: string;
@@ -524,6 +561,49 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "services_training_id_fkey";
+            columns: ["training_id"];
+            isOneToOne: false;
+            referencedRelation: "trainings";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      serving_ones: {
+        Row: {
+          created_at: string;
+          id: string;
+          name: string;
+          registration_id: string | null;
+          registration_slot: string | null;
+          training_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          name: string;
+          registration_id?: string | null;
+          registration_slot?: string | null;
+          training_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          name?: string;
+          registration_id?: string | null;
+          registration_slot?: string | null;
+          training_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "serving_ones_registration_id_fkey";
+            columns: ["registration_id"];
+            isOneToOne: false;
+            referencedRelation: "registrations";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "serving_ones_training_id_fkey";
             columns: ["training_id"];
             isOneToOne: false;
             referencedRelation: "trainings";
@@ -944,6 +1024,16 @@ export type Database = {
         Args: { p_person: string; p_service: string };
         Returns: undefined;
       };
+      add_serving_one: { Args: { p_name: string; p_training: string }; Returns: string };
+      assign_service_registration: {
+        Args: { p_registration: string; p_service: string; p_slot: string };
+        Returns: string;
+      };
+      assign_service_responsible_person: {
+        Args: { p_service: string; p_serving_one: string };
+        Returns: undefined;
+      };
+      assign_service_unregistered: { Args: { p_name: string; p_service: string }; Returns: string };
       cancel_registration: { Args: { p_id: string }; Returns: string };
       copy_training: {
         Args: { p_shift: string; p_slug: string; p_source: string; p_title: Json };
@@ -975,16 +1065,31 @@ export type Database = {
         Returns: string;
       };
       delete_empty_study_group: { Args: { p_group: string; p_training: string }; Returns: string };
+      find_unique_active_registration_slot: {
+        Args: { p_name: string; p_training: string };
+        Returns: {
+          full_name: string;
+          registration_id: string;
+          registration_slot: string;
+        }[];
+      };
       is_coordinator: { Args: Record<PropertyKey, never>; Returns: boolean };
+      link_serving_one: {
+        Args: { p_registration: string; p_serving_one: string; p_slot: string };
+        Returns: string;
+      };
+      merge_or_unlink_serving_one: { Args: { p_serving_one: string }; Returns: string };
       move_study_group_member: {
         Args: { p_group: string; p_registration: string };
         Returns: undefined;
       };
+      normalize_person_name: { Args: { p_name: string }; Returns: string };
       purge_personal_data: { Args: { p_training: string }; Returns: undefined };
       remove_service_responsible: {
         Args: { p_person: string; p_service: string };
         Returns: undefined;
       };
+      remove_serving_one: { Args: { p_serving_one: string }; Returns: undefined };
       replace_message_hymns: { Args: { p_hymns: Json; p_session: string }; Returns: undefined };
       replace_study_groups: { Args: { p_groups: Json; p_training: string }; Returns: undefined };
       save_message_hymns: {
@@ -1073,6 +1178,13 @@ export type Database = {
         };
         Returns: undefined;
       };
+      sync_service_responsible_names: { Args: { p_service: string }; Returns: undefined };
+      sync_services_for_serving_one: { Args: { p_serving_one: string }; Returns: undefined };
+      unassign_service_responsible: {
+        Args: { p_service: string; p_serving_one: string };
+        Returns: undefined;
+      };
+      unlink_serving_one: { Args: { p_serving_one: string }; Returns: string };
     };
     Enums: {
       attendance_mark: "present" | "absent" | "excused" | "not_registered";
