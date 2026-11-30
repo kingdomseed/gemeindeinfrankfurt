@@ -27,6 +27,7 @@ export const registrationEventKinds = [
   "edited",
   "cancelled",
   "link_sent",
+  "merged",
 ] as const;
 export type RegistrationEventKind = (typeof registrationEventKinds)[number];
 

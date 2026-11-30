@@ -5,6 +5,7 @@ import { Notice } from "@/components/ui/notice";
 import { PageMessage } from "@/components/ui/page-message";
 import { CoordinatorRegistrationForm } from "@/features/coordinator/CoordinatorRegistrationForm";
 import { HistoryList } from "@/features/coordinator/HistoryList";
+import { MergeDuplicatePanel } from "@/features/coordinator/MergeDuplicatePanel";
 import { toPaymentRecord } from "@/features/coordinator/payment-record";
 import { PaymentPanel } from "@/features/coordinator/PaymentPanel";
 import { RegistrationDetailPage } from "@/features/coordinator/RegistrationDetailPage";
@@ -12,12 +13,19 @@ import { SendEditLink } from "@/features/coordinator/SendEditLink";
 import { CancelRegistration } from "@/features/registration/CancelRegistration";
 import { registrationDefaults, trainingFormProps } from "@/features/registration/form-props";
 import { requireLocale } from "@/i18n/locale";
-import { loadRegistrationDetail } from "@/lib/coordinator";
+import { loadMergeableRegistrations, loadRegistrationDetail } from "@/lib/coordinator";
 import { getTrainingById } from "@/lib/data";
+import { findDuplicateCandidates } from "@/lib/domain/coordination";
 import { feesForRegistration } from "@/lib/domain/payments";
 
 import { requireSectionSession } from "../../workspace";
-import { cancelRegistration, savePayment, saveRegistration, sendEditLink } from "./actions";
+import {
+  cancelRegistration,
+  mergeRegistration,
+  savePayment,
+  saveRegistration,
+  sendEditLink,
+} from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -53,15 +61,31 @@ export default async function RegistrationDetailRoute({ params }: Props) {
     );
   }
 
-  const training = await getTrainingById(reg.training_id);
+  const [training, mergeable] = await Promise.all([
+    getTrainingById(reg.training_id),
+    loadMergeableRegistrations(supabase, reg.training_id, reg.id),
+  ]);
   const formProps = trainingFormProps(
     training,
     locale,
     (number) => th("message", { number }),
     th("lordsDay"),
   );
+  const candidates = findDuplicateCandidates(reg, mergeable, locale);
+  const hasSuggestedDuplicate = candidates.suggested.length > 0;
+  const hasAnyOther = candidates.suggested.length + candidates.others.length > 0;
+
   return (
     <RegistrationDetailPage registration={reg} note={t("canChange")}>
+      {hasSuggestedDuplicate && (
+        <MergeDuplicatePanel
+          current={reg}
+          suggested={candidates.suggested}
+          others={candidates.others}
+          placement="prominent"
+          action={mergeRegistration.bind(null, reg.id, locale)}
+        />
+      )}
       <PaymentPanel
         registration={toPaymentRecord(reg)}
         fees={feesForRegistration(reg, formProps.prices)}
@@ -77,6 +101,15 @@ export default async function RegistrationDetailRoute({ params }: Props) {
         action={saveRegistration.bind(null, reg.id)}
       />
       <SendEditLink action={sendEditLink.bind(null, reg.id)} />
+      {!hasSuggestedDuplicate && hasAnyOther && (
+        <MergeDuplicatePanel
+          current={reg}
+          suggested={candidates.suggested}
+          others={candidates.others}
+          placement="secondary"
+          action={mergeRegistration.bind(null, reg.id, locale)}
+        />
+      )}
       <CancelRegistration audience="coordinator" action={cancelRegistration.bind(null, reg.id)} />
       <HistoryList events={events} />
     </RegistrationDetailPage>
