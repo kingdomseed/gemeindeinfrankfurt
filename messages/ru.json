@@ -16,6 +16,7 @@
   },
   "site": {
     "training": "Видеотренинг",
+    "trainingCoordination": "Координация тренинга",
     "mainNav": "Главное меню",
     "copyright": "© {year} {siteName}",
     "contactHeading": "Контакты",

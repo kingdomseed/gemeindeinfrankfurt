@@ -31,6 +31,7 @@ export function SiteFooter(props: { settings: SiteSettings; pages: readonly NavP
     { href: "/announcements", label: t("announcementsTitle") },
     { href: "/events", label: t("eventsTitle") },
     { href: "/training", label: t("training") },
+    { href: "/training/coordinator", label: t("trainingCoordination") },
   ];
   return (
     <Box as="footer" bg="bg.subtle" borderTopWidth="1px" _print={{ display: "none" }}>
