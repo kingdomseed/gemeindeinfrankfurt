@@ -8,6 +8,7 @@ import { Announcements } from "@/cms/collections/Announcements";
 import { Events } from "@/cms/collections/Events";
 import { Pages } from "@/cms/collections/Pages";
 import { Users } from "@/cms/collections/Users";
+import { cmsSiteUrl, createCmsEmailAdapter } from "@/cms/email";
 import { SiteSettings } from "@/cms/globals/SiteSettings";
 import { migrations } from "@/cms/migrations";
 import { locales } from "@/i18n/routing";
@@ -15,6 +16,8 @@ import { locales } from "@/i18n/routing";
 const localeLabels = { de: "Deutsch", en: "English", ru: "Русский" } as const;
 
 export default buildConfig({
+  serverURL: cmsSiteUrl(),
+  email: createCmsEmailAdapter(),
   admin: {
     user: Users.slug,
     // The import map is checked in and formatted; regenerate it with
