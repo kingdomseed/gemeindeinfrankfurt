@@ -17,6 +17,7 @@
   "site": {
     "training": "Video Training",
     "trainingCoordination": "Training coordination",
+    "cms": "CMS",
     "mainNav": "Main menu",
     "copyright": "Copyright {year} {siteName}",
     "contactHeading": "Contact",
