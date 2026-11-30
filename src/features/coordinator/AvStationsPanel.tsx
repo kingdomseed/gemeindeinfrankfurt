@@ -1,3 +1,5 @@
+"use client";
+
 import { Box, Button, chakra, Flex, Heading, Input, NativeSelect, Text } from "@chakra-ui/react";
 import { useTranslations } from "next-intl";
 
