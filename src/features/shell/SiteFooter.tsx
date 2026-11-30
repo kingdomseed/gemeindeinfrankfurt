@@ -1,5 +1,6 @@
 import { Box, Container, Flex, Grid, Heading, Link, List, Stack, Text } from "@chakra-ui/react";
 import { useNow, useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 
 import { ColorModeButton } from "@/components/ui/color-mode-button";
 import { Link as LocaleLink } from "@/i18n/navigation";
@@ -78,7 +79,13 @@ export function SiteFooter(props: { settings: SiteSettings; pages: readonly NavP
             )}
           </Stack>
           <FooterLinks id="footer-pages" heading={t("footerPages")} links={pages} />
-          <FooterLinks id="footer-members" heading={t("members")} links={members} />
+          <FooterLinks id="footer-members" heading={t("members")} links={members}>
+            <List.Item>
+              <Link href="/admin" {...linkStyle} textDecoration="none">
+                {t("cms")}
+              </Link>
+            </List.Item>
+          </FooterLinks>
         </Grid>
         <Flex
           wrap="wrap"
@@ -110,6 +117,7 @@ function FooterLinks(props: {
   id: string;
   heading: string;
   links: readonly { href: string; label: string }[];
+  children?: ReactNode;
 }) {
   return (
     <Box as="nav" aria-labelledby={props.id}>
@@ -124,6 +132,7 @@ function FooterLinks(props: {
             </Link>
           </List.Item>
         ))}
+        {props.children}
       </List.Root>
     </Box>
   );
