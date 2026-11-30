@@ -399,9 +399,16 @@
       "services": "Aufgaben",
       "av": "AV",
       "attendance": "Anwesenheit",
-      "messages": "Botschaften",
+      "messages": "Folien",
       "emails": "E-Mails",
       "report": "Bericht"
+    },
+    "subnav": {
+      "registrationsLabel": "Bereiche unter Anmeldungen",
+      "registrationsList": "Liste & Zahlungen",
+      "setupLabel": "Bereiche unter Einrichtung",
+      "setupTraining": "Training & Orte",
+      "setupTeam": "Team"
     },
     "registrationOpen": "Anmeldung offen",
     "registrationClosed": "Anmeldung geschlossen",
@@ -496,14 +503,10 @@
       "add": "Hinzufügen",
       "sites": "Teilnahmeorte",
       "sitesHelp": "Orte, an denen die Videos gezeigt werden.",
-      "addSite": "Teilnahmeort hinzufügen",
-      "coordinators": "Koordinatoren",
-      "coordinatorsHelp": "Wer sich in der Koordination anmelden kann.",
-      "manageCoordinators": "Koordinatoren verwalten"
+      "addSite": "Teilnahmeort hinzufügen"
     },
     "team": {
       "title": "Team",
-      "backToSetup": "Training einrichten",
       "lead": "{count, plural, one {# Person} other {# Personen}} mit Zugang zur Koordination",
       "whoCanSignIn": "Wer sich anmelden kann",
       "you": "du",
@@ -540,7 +543,8 @@
       "tabAccessTitle": "Sichtbare Bereiche je Rolle",
       "tabAccessHelp": "Lege fest, welche Bereiche jede Gruppe sieht. Admins behalten immer vollen Zugriff; der Bereich AV ist nur für Admins und Teammitglieder mit AV sichtbar.",
       "tabColumn": "Bereich",
-      "messagesHint": "Folien, Verse und Lieder",
+      "messagesHint": "Verse und Lieder für jede Botschaft",
+      "underSection": "Unter {section}",
       "saveTabAccess": "Bereiche speichern",
       "tabAccessSaved": "Bereiche gespeichert."
     },
@@ -775,7 +779,7 @@
       "clearMark": "Leeren"
     },
     "messages": {
-      "title": "Botschaften",
+      "title": "Folien",
       "titleFor": "Botschaft {number}: Lieder und Verse",
       "lead": "Lieder und Verse für jede Botschaft, bereit für die Leinwand.",
       "openOnScreen": "Auf der Leinwand öffnen",

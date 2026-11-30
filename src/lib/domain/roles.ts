@@ -10,16 +10,16 @@ export type ConfigurableRole = (typeof configurableRoles)[number];
 // strictly gated to Admins and members marked serves_av.
 export const configurableSections = [
   "overview",
-  "registrations",
-  "outlines",
   "groups",
   "attendance",
-  "messages",
   "testing",
-  "services",
+  "messages",
+  "registrations",
   "emails",
   "report",
   "setup",
+  "outlines",
+  "services",
 ] as const;
 export type ConfigurableSectionKey = (typeof configurableSections)[number];
 

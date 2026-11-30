@@ -1,16 +1,16 @@
 export const spaceSections = [
   "overview",
-  "registrations",
-  "outlines",
   "groups",
   "attendance",
-  "messages",
   "testing",
-  "services",
-  "av",
+  "messages",
+  "registrations",
   "emails",
+  "av",
   "report",
   "setup",
+  "outlines",
+  "services",
 ] as const;
 
 export type SectionKey = (typeof spaceSections)[number];

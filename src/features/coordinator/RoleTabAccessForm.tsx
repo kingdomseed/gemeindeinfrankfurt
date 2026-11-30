@@ -9,7 +9,7 @@ import { Panel } from "@/components/ui/panel";
 import { configurableRoles, type RoleTabPermissions } from "@/lib/domain/roles";
 
 import { FormResult } from "./FormResult";
-import { configurableCoordinatorSections } from "./sections";
+import { configurableCoordinatorSections, subSectionParent } from "./sections";
 import type { FormAction, FormState } from "./types";
 
 // Lets admins choose which coordination tabs Coordinators and Helpers see.
@@ -65,34 +65,43 @@ export function RoleTabAccessForm(props: { permissions: RoleTabPermissions; acti
               </Table.Row>
             </Table.Header>
             <Table.Body>
-              {configurableCoordinatorSections.map((s) => (
-                <Table.Row key={s.key} bg="transparent">
-                  <Table.Cell as="th" scope="row" fontWeight="normal">
-                    <Text fontWeight="medium">{tNav(s.key)}</Text>
-                    {s.key === "messages" && (
-                      <Text fontSize="xs" color="fg.muted">
-                        {t("messagesHint")}
-                      </Text>
-                    )}
-                  </Table.Cell>
-                  {configurableRoles.map((role) => (
-                    <Table.Cell key={role}>
-                      <Checkbox.Root
-                        name={role}
-                        value={s.key}
-                        defaultChecked={checkedByRole[role].has(s.key)}
-                        disabled={pending}
-                        cursor={pending ? "not-allowed" : "pointer"}
-                      >
-                        <Checkbox.HiddenInput
-                          aria-label={`${tNav(s.key)} — ${t(`roles.${role}`)}`}
-                        />
-                        <Checkbox.Control />
-                      </Checkbox.Root>
+              {configurableCoordinatorSections.map((s) => {
+                const parent = subSectionParent[s.key];
+                let hint: string | null = null;
+                if (s.key === "messages") {
+                  hint = t("messagesHint");
+                } else if (parent) {
+                  hint = t("underSection", { section: tNav(parent) });
+                }
+                return (
+                  <Table.Row key={s.key} bg="transparent">
+                    <Table.Cell as="th" scope="row" fontWeight="normal">
+                      <Text fontWeight="medium">{tNav(s.key)}</Text>
+                      {hint && (
+                        <Text fontSize="xs" color="fg.muted">
+                          {hint}
+                        </Text>
+                      )}
                     </Table.Cell>
-                  ))}
-                </Table.Row>
-              ))}
+                    {configurableRoles.map((role) => (
+                      <Table.Cell key={role}>
+                        <Checkbox.Root
+                          name={role}
+                          value={s.key}
+                          defaultChecked={checkedByRole[role].has(s.key)}
+                          disabled={pending}
+                          cursor={pending ? "not-allowed" : "pointer"}
+                        >
+                          <Checkbox.HiddenInput
+                            aria-label={`${tNav(s.key)} — ${t(`roles.${role}`)}`}
+                          />
+                          <Checkbox.Control />
+                        </Checkbox.Root>
+                      </Table.Cell>
+                    ))}
+                  </Table.Row>
+                );
+              })}
             </Table.Body>
           </Table.Root>
         </Table.ScrollArea>

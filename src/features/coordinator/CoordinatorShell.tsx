@@ -8,9 +8,10 @@ import type { SectionKey } from "@/lib/domain/links";
 import type { SpaceLink } from "@/lib/links";
 
 import { PresenceBar } from "./PresenceBar";
-import { coordinatorSections } from "./sections";
+import { visibleWorkspaceNavTabs } from "./sections";
 import { SpaceLinksBar } from "./SpaceLinksBar";
 import type { FormAction } from "./types";
+import { WorkspaceSubNav } from "./WorkspaceSubNav";
 
 // The coordinators' workspace: which training, live presence, shared space
 // links, sign out, and the links between its pages. Printing leaves only the
@@ -25,8 +26,7 @@ export function CoordinatorShell(props: {
   children: ReactNode;
 }) {
   const t = useTranslations("coordinator");
-  const allowed = new Set(props.allowedSections);
-  const visibleSections = coordinatorSections.filter((s) => allowed.has(s.key));
+  const visibleTabs = visibleWorkspaceNavTabs(props.allowedSections);
   return (
     <>
       <Box borderBottomWidth="1px" borderColor="border" _print={{ display: "none" }}>
@@ -57,13 +57,15 @@ export function CoordinatorShell(props: {
             </form>
           </Flex>
           <PresenceBar />
-          {visibleSections.length > 0 && (
+          {visibleTabs.length > 0 && (
             <SiteNav
               label={t("nav.label")}
-              items={visibleSections.map((s) => ({
-                href: s.href,
-                label: t(`nav.${s.key}`),
-                exact: s.key === "overview",
+              items={visibleTabs.map((tab) => ({
+                href: tab.href,
+                label: t(`nav.${tab.key}`),
+                exact: tab.exact,
+                matchHrefs: tab.matchHrefs,
+                group: tab.group,
               }))}
             />
           )}
@@ -78,6 +80,7 @@ export function CoordinatorShell(props: {
         pb="16"
         _print={{ p: "0", maxW: "none" }}
       >
+        <WorkspaceSubNav allowedSections={props.allowedSections} />
         {props.addLink && (
           <SpaceLinksBar
             links={props.links}
