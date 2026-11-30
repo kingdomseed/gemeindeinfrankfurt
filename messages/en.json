@@ -399,9 +399,16 @@
       "services": "Services",
       "av": "AV",
       "attendance": "Attendance",
-      "messages": "Messages",
+      "messages": "Slides",
       "emails": "Emails",
       "report": "Report"
+    },
+    "subnav": {
+      "registrationsLabel": "Registrations sections",
+      "registrationsList": "List & Payments",
+      "setupLabel": "Setup sections",
+      "setupTraining": "Training & Sites",
+      "setupTeam": "Team"
     },
     "registrationOpen": "registration open",
     "registrationClosed": "registration closed",
@@ -496,14 +503,10 @@
       "add": "Add",
       "sites": "Attendance locations",
       "sitesHelp": "Locations where the training videos are shown.",
-      "addSite": "Add a location",
-      "coordinators": "Coordinators",
-      "coordinatorsHelp": "Who can sign in to coordination.",
-      "manageCoordinators": "Manage coordinators"
+      "addSite": "Add a location"
     },
     "team": {
       "title": "Team",
-      "backToSetup": "Training setup",
       "lead": "{count, plural, one {# person} other {# people}} with workspace access",
       "whoCanSignIn": "Who can sign in",
       "you": "you",
@@ -540,7 +543,8 @@
       "tabAccessTitle": "Tab visibility by role",
       "tabAccessHelp": "Choose which workspace tabs each group sees. Admins always keep full access; the AV tab is shown only to Admins and members marked AV.",
       "tabColumn": "Tab",
-      "messagesHint": "Slides, verses, and hymns",
+      "messagesHint": "Verses and hymns for each message",
+      "underSection": "Under {section}",
       "saveTabAccess": "Save tab access",
       "tabAccessSaved": "Tab access saved."
     },
@@ -775,7 +779,7 @@
       "clearMark": "Clear"
     },
     "messages": {
-      "title": "Messages",
+      "title": "Slides",
       "titleFor": "Message {number}: hymns and verses",
       "lead": "Hymns and verses for each message, ready for the screen.",
       "openOnScreen": "Open on screen",

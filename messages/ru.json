@@ -399,9 +399,16 @@
       "services": "Служения",
       "av": "AV",
       "attendance": "Посещаемость",
-      "messages": "Вести",
+      "messages": "Слайды",
       "emails": "Письма",
       "report": "Отчёт"
+    },
+    "subnav": {
+      "registrationsLabel": "Разделы регистраций",
+      "registrationsList": "Список и оплаты",
+      "setupLabel": "Разделы настройки",
+      "setupTraining": "Тренинг и места",
+      "setupTeam": "Команда"
     },
     "registrationOpen": "регистрация открыта",
     "registrationClosed": "регистрация закрыта",
@@ -496,14 +503,10 @@
       "add": "Добавить",
       "sites": "Места проведения",
       "sitesHelp": "Места, где показывают видео тренинга.",
-      "addSite": "Добавить место",
-      "coordinators": "Координаторы",
-      "coordinatorsHelp": "Кто может войти в координацию.",
-      "manageCoordinators": "Управлять координаторами"
+      "addSite": "Добавить место"
     },
     "team": {
       "title": "Команда",
-      "backToSetup": "Настройка тренинга",
       "lead": "Участников с доступом: {count}",
       "whoCanSignIn": "Кто может войти",
       "you": "вы",
@@ -540,7 +543,8 @@
       "tabAccessTitle": "Доступ к разделам по ролям",
       "tabAccessHelp": "Выберите, какие разделы видит каждая группа. Админы всегда сохраняют полный доступ; раздел AV виден только админам и участникам с отметкой AV.",
       "tabColumn": "Раздел",
-      "messagesHint": "Слайды, стихи и гимны",
+      "messagesHint": "Стихи и гимны для каждой вести",
+      "underSection": "В разделе «{section}»",
       "saveTabAccess": "Сохранить разделы",
       "tabAccessSaved": "Разделы сохранены."
     },
@@ -775,7 +779,7 @@
       "clearMark": "Очистить"
     },
     "messages": {
-      "title": "Вести",
+      "title": "Слайды",
       "titleFor": "Весть {number}: гимны и стихи",
       "lead": "Гимны и стихи для каждой вести, готовые для экрана.",
       "openOnScreen": "Открыть на экране",

@@ -1,14 +1,11 @@
-import { Button, Stack, Text } from "@chakra-ui/react";
+import { Stack } from "@chakra-ui/react";
 import { getTranslations } from "next-intl/server";
 
 import { PageHeading } from "@/components/ui/page-heading";
-import { TitledSection } from "@/components/ui/titled-section";
 import { ScheduleForm } from "@/features/coordinator/ScheduleForm";
-import { teamHref } from "@/features/coordinator/sections";
 import { SetupListForm } from "@/features/coordinator/SetupListForm";
 import { TrainingDetailsForm } from "@/features/coordinator/TrainingDetailsForm";
 import { requireLocale } from "@/i18n/locale";
-import { Link as LocaleLink } from "@/i18n/navigation";
 import { loadTrainingSetup } from "@/lib/coordinator";
 
 import { requireActiveWorkspace } from "../workspace";
@@ -62,12 +59,6 @@ export default async function SetupPage({ params }: Props) {
         }))}
         action={saveTrainingSites.bind(null, setup.id)}
       />
-      <TitledSection title={t("coordinators")}>
-        <Text color="fg.muted">{t("coordinatorsHelp")}</Text>
-        <Button asChild variant="outline" color="fg" alignSelf="flex-start" mt="3">
-          <LocaleLink href={teamHref}>{t("manageCoordinators")}</LocaleLink>
-        </Button>
-      </TitledSection>
     </Stack>
   );
 }
