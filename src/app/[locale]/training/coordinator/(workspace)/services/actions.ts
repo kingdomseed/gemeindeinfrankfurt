@@ -9,16 +9,28 @@ import { revealWebcastPassword, saveWebcastLogin } from "@/lib/services";
 
 const id = z.uuid();
 
-const lead = z.object({ id: z.uuid(), lead: z.string().trim().max(200) });
+const responsible = z.object({ id: z.uuid(), person: z.string().trim().min(1).max(200) });
 
-// Saves who leads a service.
-export async function setServiceLead(form: FormData) {
+// Atomically adds one responsible person to a service.
+export async function addServiceResponsible(form: FormData) {
   const supabase = await requireSectionAuth("services");
-  const parsed = lead.parse(Object.fromEntries(form));
-  const { error } = await supabase
-    .from("services")
-    .update({ lead: parsed.lead })
-    .eq("id", parsed.id);
+  const parsed = responsible.parse(Object.fromEntries(form));
+  const { error } = await supabase.rpc("add_service_responsible", {
+    p_service: parsed.id,
+    p_person: parsed.person,
+  });
+  if (error) throw error;
+  refresh();
+}
+
+// Atomically removes one responsible person from a service.
+export async function removeServiceResponsible(form: FormData) {
+  const supabase = await requireSectionAuth("services");
+  const parsed = responsible.parse(Object.fromEntries(form));
+  const { error } = await supabase.rpc("remove_service_responsible", {
+    p_service: parsed.id,
+    p_person: parsed.person,
+  });
   if (error) throw error;
   refresh();
 }

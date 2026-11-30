@@ -12,8 +12,9 @@ import { loadServices } from "@/lib/services";
 import { requireActiveWorkspace } from "../workspace";
 import {
   addService,
+  addServiceResponsible,
   removeService,
-  setServiceLead,
+  removeServiceResponsible,
   showWebcastPassword,
   updateWebcastLogin,
 } from "./actions";
@@ -58,7 +59,8 @@ export default async function ServicesPage({ params }: Props) {
           services={page.services}
           people={people}
           actions={{
-            setLead: setServiceLead,
+            addResponsible: addServiceResponsible,
+            removeResponsible: removeServiceResponsible,
             add: addService.bind(null, trainingId),
             remove: removeService,
           }}

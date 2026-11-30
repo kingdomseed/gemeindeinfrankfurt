@@ -547,8 +547,8 @@
     },
     "services": {
       "title": "Services",
-      "lead": "Who coordinates each service (Aufgaben) for this training.",
-      "listTitle": "Services and service coordinators",
+      "lead": "Who is responsible for each service (Aufgaben) for this training.",
+      "listTitle": "Services and responsible ones",
       "kinds": {
         "tech": {
           "name": "Tech",
@@ -567,27 +567,53 @@
           "what": "Verse slides"
         },
         "questions": {
-          "name": "Questions",
-          "what": "Study group questions"
+          "name": "Questions / Announcements",
+          "what": "Study group questions and announcements"
         },
-        "attendance": {
-          "name": "Attendance",
-          "what": "Marks during each message"
-        },
-        "payments": {
-          "name": "Payments",
-          "what": "Mark donations and outlines received"
+        "testing": {
+          "name": "Testing",
+          "what": "Schedule and run testing"
         },
         "name_tags": {
           "name": "Name tags",
           "what": "Print and hand out"
         },
+        "outlines": {
+          "name": "Outline booklets",
+          "what": "Order and hand out"
+        },
+        "attendance": {
+          "name": "Attendance",
+          "what": "Marks during each message"
+        },
         "groups": {
-          "name": "Groups",
-          "what": "Study groups and testing"
+          "name": "Study groups",
+          "what": "Organize study groups"
+        },
+        "outline_payments": {
+          "name": "Outline payments",
+          "what": "Mark outline payments received"
+        },
+        "open_session_outlines": {
+          "name": "Outlines for open sessions",
+          "what": "Provide outlines for guests at open sessions"
+        },
+        "whatsapp_group": {
+          "name": "WhatsApp group",
+          "what": "Invite participants and share updates"
+        },
+        "payments": {
+          "name": "Training payments",
+          "what": "Mark training donations received"
+        },
+        "translation": {
+          "name": "Translation",
+          "what": "Coordinate live translation"
         }
       },
-      "leadFor": "Service coordinator for {service}",
+      "responsibleFor": "Add responsible one for {service}",
+      "addResponsible": "Add responsible one…",
+      "removeResponsible": "Remove {person} from {service}",
       "noOne": "No one yet",
       "remove": "Remove",
       "newService": "New service",

@@ -498,6 +498,7 @@ export type Database = {
           kind: string | null;
           lead: string;
           name: string;
+          responsible_ones: string[];
           sort_order: number;
           training_id: string;
         };
@@ -507,6 +508,7 @@ export type Database = {
           kind?: string | null;
           lead?: string;
           name: string;
+          responsible_ones?: string[];
           sort_order?: number;
           training_id: string;
         };
@@ -515,6 +517,7 @@ export type Database = {
           kind?: string | null;
           lead?: string;
           name?: string;
+          responsible_ones?: string[];
           sort_order?: number;
           training_id?: string;
         };
@@ -937,6 +940,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      add_service_responsible: {
+        Args: { p_person: string; p_service: string };
+        Returns: undefined;
+      };
       cancel_registration: { Args: { p_id: string }; Returns: string };
       copy_training: {
         Args: { p_shift: string; p_slug: string; p_source: string; p_title: Json };
@@ -974,6 +981,10 @@ export type Database = {
         Returns: undefined;
       };
       purge_personal_data: { Args: { p_training: string }; Returns: undefined };
+      remove_service_responsible: {
+        Args: { p_person: string; p_service: string };
+        Returns: undefined;
+      };
       replace_message_hymns: { Args: { p_hymns: Json; p_session: string }; Returns: undefined };
       replace_study_groups: { Args: { p_groups: Json; p_training: string }; Returns: undefined };
       save_message_hymns: {

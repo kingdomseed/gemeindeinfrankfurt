@@ -9,21 +9,28 @@ export const serviceKinds = [
   "hymns",
   "verses",
   "questions",
-  "attendance",
-  "payments",
+  "testing",
   "name_tags",
+  "outlines",
+  "attendance",
   "groups",
+  "outline_payments",
+  "open_session_outlines",
+  "whatsapp_group",
+  "payments",
+  "translation",
 ] as const;
 export type ServiceKind = (typeof serviceKinds)[number];
 
 const kind = z.enum(serviceKinds).nullable();
+const responsibleList = z.array(z.string());
 
 export type Service = {
   id: string;
   // Null for a service a coordinator added; its name is then `name`.
   kind: ServiceKind | null;
   name: string;
-  lead: string;
+  responsibleOnes: readonly string[];
 };
 
 export type WebcastLogin = {
@@ -40,7 +47,7 @@ export async function loadServices(supabase: CoordinatorClient, trainingId: stri
   const [services, coordinators, me, login] = await Promise.all([
     supabase
       .from("services")
-      .select("id, kind, name, lead")
+      .select("id, kind, name, responsible_ones")
       .eq("training_id", trainingId)
       .order("sort_order")
       .order("name"),
@@ -61,7 +68,7 @@ export async function loadServices(supabase: CoordinatorClient, trainingId: stri
       id: s.id,
       kind: kind.parse(s.kind),
       name: s.name,
-      lead: s.lead,
+      responsibleOnes: responsibleList.parse(s.responsible_ones),
     })),
     coordinatorNames: coordinators.data.map((c) => c.display_name),
     avNames: coordinators.data.filter((c) => c.serves_av).map((c) => c.display_name),
