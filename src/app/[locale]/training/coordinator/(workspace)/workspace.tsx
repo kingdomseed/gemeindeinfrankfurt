@@ -54,8 +54,19 @@ export async function requireSectionSession(
   section: SectionKey,
 ): Promise<{ ok: true; session: WorkspaceSession } | { ok: false; fallback: ReactElement }> {
   const session = await requireWorkspaceSession(rawLocale);
-  if (!canAccessSection(session.currentUser.role, session.permissions, section)) {
-    const first = firstAllowedSection(session.currentUser.role, session.permissions);
+  if (
+    !canAccessSection(
+      session.currentUser.role,
+      session.permissions,
+      section,
+      session.currentUser.servesAv,
+    )
+  ) {
+    const first = firstAllowedSection(
+      session.currentUser.role,
+      session.permissions,
+      session.currentUser.servesAv,
+    );
     if (first && first !== section) {
       return redirect({ href: sectionHref(first), locale: session.locale });
     }

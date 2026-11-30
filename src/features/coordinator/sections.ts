@@ -12,10 +12,13 @@ export const coordinatorSections = [
   { key: "messages", href: "/training/coordinator/messages" },
   { key: "testing", href: "/training/coordinator/testing" },
   { key: "services", href: "/training/coordinator/services" },
+  { key: "av", href: "/training/coordinator/av" },
   { key: "emails", href: "/training/coordinator/emails" },
   { key: "report", href: "/training/coordinator/report" },
   { key: "setup", href: "/training/coordinator/setup" },
 ] as const satisfies readonly { key: SectionKey; href: string }[];
+
+export const configurableCoordinatorSections = coordinatorSections.filter((s) => s.key !== "av");
 
 export function sectionHref(key: SectionKey) {
   return coordinatorSections.find((s) => s.key === key)?.href ?? coordinatorSections[0].href;

@@ -89,7 +89,12 @@ export async function removeSpaceLink(form: FormData) {
     const access = await loadAccessContext(supabase);
     if (
       !access.currentUser ||
-      !canAccessSection(access.currentUser.role, access.permissions, section)
+      !canAccessSection(
+        access.currentUser.role,
+        access.permissions,
+        section,
+        access.currentUser.servesAv,
+      )
     ) {
       throw new Error("Forbidden");
     }

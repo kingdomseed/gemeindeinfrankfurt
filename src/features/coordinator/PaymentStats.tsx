@@ -28,7 +28,6 @@ export function PaymentStats({ summary, detailed }: { summary: Summary; detailed
         help={help([
           t("paidOf", { paid: counts.feePaid, owed: counts.feeOwed }),
           counts.waived > 0 && t("waivedCount", { count: counts.waived }),
-          counts.owesNothing > 0 && t("owesNothingCount", { count: counts.owesNothing }),
         ])}
       />
       <StatCard

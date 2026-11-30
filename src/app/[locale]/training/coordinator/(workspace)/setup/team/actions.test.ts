@@ -119,6 +119,13 @@ describe("coordinator team actions", () => {
     expect(invalid).toEqual({ status: "error" });
     expect(state.saveRoleTabPermissions).toHaveBeenCalledTimes(1);
 
+    const avRejected = await saveTabPermissions(
+      { status: "idle" },
+      formWith({ coordinator: ["overview", "av"], helper: ["messages"] }),
+    );
+    expect(avRejected).toEqual({ status: "error" });
+    expect(state.saveRoleTabPermissions).toHaveBeenCalledTimes(1);
+
     state.isTeamAdmin.mockResolvedValueOnce(false);
     const nonAdmin = await saveTabPermissions(
       { status: "idle" },

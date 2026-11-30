@@ -7,8 +7,7 @@ import { z } from "zod";
 import type { FormState } from "@/features/coordinator/types";
 import { requireLocale } from "@/i18n/locale";
 import { requireAuth, requireSectionAuth } from "@/lib/auth";
-import { spaceSections } from "@/lib/domain/links";
-import { coordinatorRoles } from "@/lib/domain/roles";
+import { configurableSections, coordinatorRoles } from "@/lib/domain/roles";
 import {
   addCoordinator,
   isTeamAdmin,
@@ -93,7 +92,7 @@ export async function changeMemberRole(_prev: FormState, form: FormData): Promis
   return { status: "saved" };
 }
 
-const tabListSchema = z.array(z.enum(spaceSections));
+const tabListSchema = z.array(z.enum(configurableSections));
 
 // Admins only: updates which workspace tabs coordinators and helpers see.
 export async function saveTabPermissions(_prev: FormState, form: FormData): Promise<FormState> {

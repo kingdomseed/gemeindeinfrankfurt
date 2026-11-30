@@ -36,6 +36,7 @@ const SCOPED_TABLES = [
   "registrations",
   "study_groups",
   "services",
+  "av_stations",
   "serving_ones",
   "training_reports",
   "reimbursements",
@@ -50,6 +51,7 @@ const SCOPED_TABLES = [
 const GLOBAL_TABLES = [
   "study_group_members",
   "service_responsibles",
+  "av_assignments",
   "test_slots",
   "attendance",
   "message_hymns",
