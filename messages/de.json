@@ -547,8 +547,8 @@
     },
     "services": {
       "title": "Aufgaben",
-      "lead": "Wer jede Aufgabe für dieses Training koordiniert.",
-      "listTitle": "Aufgaben und ihre Koordinatoren",
+      "lead": "Wer für jede Aufgabe in diesem Training verantwortlich ist.",
+      "listTitle": "Aufgaben und Verantwortliche",
       "kinds": {
         "tech": {
           "name": "Technik",
@@ -567,27 +567,53 @@
           "what": "Folien mit den Versen"
         },
         "questions": {
-          "name": "Fragen",
-          "what": "Fragen für die Studiengruppen"
+          "name": "Fragen / Ankündigungen",
+          "what": "Fragen für die Studiengruppen und Ankündigungen"
         },
-        "attendance": {
-          "name": "Anwesenheit",
-          "what": "Eintragen während jeder Botschaft"
-        },
-        "payments": {
-          "name": "Zahlungen",
-          "what": "Eingegangene Spenden und Gliederungen eintragen"
+        "testing": {
+          "name": "Testing",
+          "what": "Prüfungsplan und Durchführung"
         },
         "name_tags": {
           "name": "Namensschilder",
           "what": "Drucken und austeilen"
         },
+        "outlines": {
+          "name": "Hefte",
+          "what": "Bestellen und austeilen"
+        },
+        "attendance": {
+          "name": "Anwesenheit",
+          "what": "Eintragen während jeder Botschaft"
+        },
         "groups": {
           "name": "Gruppen",
-          "what": "Studiengruppen und Prüfungen"
+          "what": "Studiengruppen einteilen"
+        },
+        "outline_payments": {
+          "name": "Heftebezahlung",
+          "what": "Eingegangene Zahlungen für Gliederungen eintragen"
+        },
+        "open_session_outlines": {
+          "name": "Gliederungen für offene Sitzungen",
+          "what": "Gliederungen für Gäste bereitstellen"
+        },
+        "whatsapp_group": {
+          "name": "WhatsApp-Gruppe",
+          "what": "Einladen und Hinweise teilen"
+        },
+        "payments": {
+          "name": "Bezahlung",
+          "what": "Eingegangene Trainingsgebühren eintragen"
+        },
+        "translation": {
+          "name": "Übersetzung",
+          "what": "Live-Übersetzung koordinieren"
         }
       },
-      "leadFor": "Koordinator für {service}",
+      "responsibleFor": "Verantwortliche Person für {service} hinzufügen",
+      "addResponsible": "Verantwortliche Person hinzufügen…",
+      "removeResponsible": "{person} von {service} entfernen",
       "noOne": "Noch niemand",
       "remove": "Entfernen",
       "newService": "Neue Aufgabe",
