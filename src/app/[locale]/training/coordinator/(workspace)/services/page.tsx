@@ -5,17 +5,25 @@ import { Notice } from "@/components/ui/notice";
 import { PageHeading } from "@/components/ui/page-heading";
 import { StatusTag } from "@/components/ui/status-tag";
 import { ServiceList } from "@/features/coordinator/ServiceList";
+import { ServingOnesPanel } from "@/features/coordinator/ServingOnesPanel";
 import { WebcastLogin } from "@/features/coordinator/WebcastLogin";
 import { requireLocale } from "@/i18n/locale";
+import { canAccessSection } from "@/lib/domain/roles";
+import { buildServiceCandidates, registrationPeople } from "@/lib/domain/serving-ones";
 import { loadServices } from "@/lib/services";
 
 import { requireActiveWorkspace } from "../workspace";
 import {
   addService,
-  addServiceResponsible,
+  addServingOne,
+  addUnregisteredServiceResponsible,
+  assignServiceResponsible,
+  linkServingOne,
   removeService,
   removeServiceResponsible,
+  removeServingOne,
   showWebcastPassword,
+  unlinkServingOne,
   updateWebcastLogin,
 } from "./actions";
 
@@ -32,21 +40,19 @@ export async function generateMetadata({ params }: Props) {
 export default async function ServicesPage({ params }: Props) {
   const ws = await requireActiveWorkspace((await params).locale, "services");
   if (!ws.ok) return ws.fallback;
-  const { locale, data, supabase } = ws.workspace;
+  const { locale, data, supabase, currentUser, permissions } = ws.workspace;
   const t = await getTranslations("coordinator.services");
 
   const trainingId = data.training.id;
   const page = await loadServices(supabase, trainingId);
-  const registrants = data.registrations
-    .filter((r) => r.status === "active")
-    .flatMap((r) =>
-      r.seat_type === "shared"
-        ? [`${r.first_name} ${r.last_name}`, `${r.partner_first_name} ${r.partner_last_name}`]
-        : [`${r.first_name} ${r.last_name}`],
-    );
-  const people = [...new Set([...page.coordinatorNames, ...registrants])].toSorted((a, b) =>
-    a.localeCompare(b, locale),
-  );
+  const registrants = registrationPeople(data.registrations);
+  const candidates = buildServiceCandidates({
+    registrants,
+    coordinatorNames: page.coordinatorNames,
+    servingOnes: page.servingOnes,
+    locale,
+  });
+  const canViewRegistrations = canAccessSection(currentUser.role, permissions, "registrations");
 
   return (
     <Stack gap="10" maxW="3xl">
@@ -57,12 +63,31 @@ export default async function ServicesPage({ params }: Props) {
         </Heading>
         <ServiceList
           services={page.services}
-          people={people}
+          candidates={candidates}
+          canViewRegistrations={canViewRegistrations}
           actions={{
-            addResponsible: addServiceResponsible,
+            assign: assignServiceResponsible,
+            addUnregistered: addUnregisteredServiceResponsible,
             removeResponsible: removeServiceResponsible,
             add: addService.bind(null, trainingId),
             remove: removeService,
+          }}
+        />
+      </Stack>
+      <Stack as="section" aria-labelledby="serving-ones-heading" gap="3">
+        <Heading as="h2" id="serving-ones-heading" size="xl">
+          {t("servingOnesTitle")}
+        </Heading>
+        <ServingOnesPanel
+          servingOnes={page.servingOnes}
+          services={page.services}
+          registrants={registrants}
+          canViewRegistrations={canViewRegistrations}
+          actions={{
+            add: addServingOne.bind(null, trainingId),
+            link: linkServingOne,
+            unlink: unlinkServingOne,
+            remove: removeServingOne,
           }}
         />
       </Stack>

@@ -8,28 +8,136 @@ import { requireSectionAuth } from "@/lib/auth";
 import { revealWebcastPassword, saveWebcastLogin } from "@/lib/services";
 
 const id = z.uuid();
+const slot = z.enum(["primary", "partner"]);
+const nonEmptyName = z.string().trim().min(1).max(200);
 
-const responsible = z.object({ id: z.uuid(), person: z.string().trim().min(1).max(200) });
+const regTargetSchema = z.tuple([z.uuid(), slot]);
 
-// Atomically adds one responsible person to a service.
-export async function addServiceResponsible(form: FormData) {
+function parseTarget(raw: string) {
+  if (raw.startsWith("reg:")) {
+    const parts = raw.slice(4).split(":");
+    const [registrationId, registrationSlot] = regTargetSchema.parse(parts);
+    return { kind: "registration" as const, registrationId, registrationSlot };
+  }
+  if (raw.startsWith("so:")) {
+    return { kind: "serving_one" as const, servingOneId: id.parse(raw.slice(3)) };
+  }
+  if (raw.startsWith("name:")) {
+    return { kind: "name" as const, name: nonEmptyName.parse(raw.slice(5)) };
+  }
+  throw new Error("Invalid assignment target");
+}
+
+const assignForm = z.object({ id: z.uuid(), target: z.string().min(1) });
+
+// Atomically assigns a registered person, existing serving one, or named
+// coordinator to a service.
+export async function assignServiceResponsible(form: FormData) {
   const supabase = await requireSectionAuth("services");
-  const parsed = responsible.parse(Object.fromEntries(form));
-  const { error } = await supabase.rpc("add_service_responsible", {
+  const parsed = assignForm.parse(Object.fromEntries(form));
+  const target = parseTarget(parsed.target);
+
+  if (target.kind === "registration") {
+    const { error } = await supabase.rpc("assign_service_registration", {
+      p_service: parsed.id,
+      p_registration: target.registrationId,
+      p_slot: target.registrationSlot,
+    });
+    if (error) throw error;
+  } else if (target.kind === "serving_one") {
+    const { error } = await supabase.rpc("assign_service_responsible_person", {
+      p_service: parsed.id,
+      p_serving_one: target.servingOneId,
+    });
+    if (error) throw error;
+  } else {
+    const { error } = await supabase.rpc("assign_service_unregistered", {
+      p_service: parsed.id,
+      p_name: target.name,
+    });
+    if (error) throw error;
+  }
+  refresh();
+}
+
+const unregisteredAssignForm = z.object({ id: z.uuid(), person: nonEmptyName });
+
+// Adds an unregistered serving one by name and assigns them to the service.
+export async function addUnregisteredServiceResponsible(form: FormData) {
+  const supabase = await requireSectionAuth("services");
+  const parsed = unregisteredAssignForm.parse(Object.fromEntries(form));
+  const { error } = await supabase.rpc("assign_service_unregistered", {
     p_service: parsed.id,
-    p_person: parsed.person,
+    p_name: parsed.person,
   });
   if (error) throw error;
   refresh();
 }
 
-// Atomically removes one responsible person from a service.
+const unassignForm = z.object({ id: z.uuid(), servingOneId: z.uuid() });
+
+// Atomically removes one serving one from a service.
 export async function removeServiceResponsible(form: FormData) {
   const supabase = await requireSectionAuth("services");
-  const parsed = responsible.parse(Object.fromEntries(form));
-  const { error } = await supabase.rpc("remove_service_responsible", {
+  const parsed = unassignForm.parse(Object.fromEntries(form));
+  const { error } = await supabase.rpc("unassign_service_responsible", {
     p_service: parsed.id,
-    p_person: parsed.person,
+    p_serving_one: parsed.servingOneId,
+  });
+  if (error) throw error;
+  refresh();
+}
+
+const newServingOneForm = z.object({ name: nonEmptyName });
+
+// Adds a serving one (auto-linking if an unambiguous registration matches).
+export async function addServingOne(rawTrainingId: string, form: FormData) {
+  const supabase = await requireSectionAuth("services");
+  const trainingId = id.parse(rawTrainingId);
+  const parsed = newServingOneForm.parse(Object.fromEntries(form));
+  const { error } = await supabase.rpc("add_serving_one", {
+    p_training: trainingId,
+    p_name: parsed.name,
+  });
+  if (error) throw error;
+  refresh();
+}
+
+const linkServingOneForm = z.object({ servingOneId: z.uuid(), target: z.string().min(1) });
+
+// Links an unlinked serving one to an active registration slot (merging if needed).
+export async function linkServingOne(form: FormData) {
+  const supabase = await requireSectionAuth("services");
+  const parsed = linkServingOneForm.parse(Object.fromEntries(form));
+  const [registrationId, registrationSlot] = regTargetSchema.parse(parsed.target.split(":"));
+  const { error } = await supabase.rpc("link_serving_one", {
+    p_serving_one: parsed.servingOneId,
+    p_registration: registrationId,
+    p_slot: registrationSlot,
+  });
+  if (error) throw error;
+  refresh();
+}
+
+const servingOneIdForm = z.object({ servingOneId: z.uuid() });
+
+// Unlinks a serving one from its registration while keeping service assignments.
+export async function unlinkServingOne(form: FormData) {
+  const supabase = await requireSectionAuth("services");
+  const parsed = servingOneIdForm.parse(Object.fromEntries(form));
+  const { error } = await supabase.rpc("unlink_serving_one", {
+    p_serving_one: parsed.servingOneId,
+  });
+  if (error) throw error;
+  refresh();
+}
+
+// Deletes a serving one record and removes them from any services.
+export async function removeServingOne(form: FormData) {
+  const supabase = await requireSectionAuth("services");
+  const parsed = servingOneIdForm.parse(Object.fromEntries(form));
+  const { error } = await supabase.rpc("remove_serving_one", {
+    p_serving_one: parsed.servingOneId,
   });
   if (error) throw error;
   refresh();

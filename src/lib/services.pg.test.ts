@@ -46,7 +46,9 @@ describe.skipIf(!DB_URL)("services responsible_ones migration & RPCs", () => {
     psql(serverUrl, ["-c", `create database ${dbName}`]);
     psql(testDbUrl, ["-f", join(root, "supabase/scratch/supabase-stub.sql")]);
 
-    const beforeNew = allMigrations.filter((name) => !name.includes("services_responsible_ones"));
+    const cut = allMigrations.findIndex((name) => name.includes("services_responsible_ones"));
+    if (cut < 0) throw new Error("Missing services_responsible_ones migration");
+    const beforeNew = allMigrations.slice(0, cut);
     for (const file of beforeNew) {
       psql(testDbUrl, ["-f", join(migrationDir, file)]);
     }
