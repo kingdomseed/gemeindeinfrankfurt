@@ -1,11 +1,18 @@
 "use client";
 
 import { chakra } from "@chakra-ui/react";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useReducer, useTransition, type SyntheticEvent } from "react";
 
 import { computeFees } from "@/lib/domain/fees";
-import { initialRegistrationForm, registrationFormReducer } from "@/lib/domain/registration-form";
+import {
+  initialRegistrationForm,
+  orderedErrorFields,
+  registrationFormReducer,
+  validateRegistrationForm,
+  type RegistrationFieldErrors,
+  type RegistrationFieldName,
+} from "@/lib/domain/registration-form";
 import {
   isLanguage,
   picksSessions,
@@ -50,6 +57,7 @@ type Props = {
 // form state machine and shares it with the sections through RegistrationFormContext.
 export function RegistrationForm(props: Props) {
   const locale = useLocale();
+  const t = useTranslations("register");
   const d = props.defaults;
 
   const [state, dispatch] = useReducer(registrationFormReducer<SubmittedSummary>, undefined, () =>
@@ -76,16 +84,35 @@ export function RegistrationForm(props: Props) {
   // Submitting through a transition (instead of <form action>) keeps what the
   // person typed when the server answers with an error: React would otherwise
   // reset every uncontrolled field and the seat radio after the action.
+  // Custom validation replaces native bubbles, which can fail silently on iOS Safari.
   function onSubmit(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
-    // A locked seat keeps its stored sessions (the server restores them), and
-    // its disabled checkboxes are not sent, so only check editable selections.
-    const missingSessions =
-      !props.seatLocked && seatType === "part_time" && form.getAll("session_ids").length === 0;
-    if (missingSessions) {
-      dispatch({ type: "sessions_missing" });
-      e.currentTarget.querySelector<HTMLInputElement>('input[name="session_ids"]')?.focus();
+    const errors = validateRegistrationForm({
+      seatType,
+      seatLocked: Boolean(props.seatLocked),
+      hasSites: props.sites.length > 0,
+      requireDuplicateConfirm: state.actionStatus === "duplicate",
+      values: {
+        sessionCount: form.getAll("session_ids").length,
+        firstName: readText(form, "first_name"),
+        lastName: readText(form, "last_name"),
+        partnerFirstName: readText(form, "partner_first_name"),
+        partnerLastName: readText(form, "partner_last_name"),
+        email: readText(form, "email"),
+        locality: readText(form, "locality"),
+        otherLocality: readText(form, "other_locality"),
+        siteId: readText(form, "site_id"),
+        confirmedAdult: form.get("confirmed_adult") === "on",
+        acceptedRules: form.get("accepted_rules") === "on",
+        confirmDuplicate: form.get("confirm_duplicate") === "on",
+      },
+    });
+    const invalidFields = orderedErrorFields(errors);
+    const firstInvalid = invalidFields[0];
+    if (firstInvalid) {
+      dispatch({ type: "validation_failed", errors });
+      focusInvalidField(e.currentTarget, firstInvalid);
       return;
     }
     dispatch({
@@ -118,12 +145,51 @@ export function RegistrationForm(props: Props) {
     );
   }
 
-  const sessionsMissing = state.view.phase === "editing" && state.view.sessionsMissing;
+  const fieldErrors: RegistrationFieldErrors =
+    state.view.phase === "editing" ? state.view.fieldErrors : {};
+  const invalidFields = orderedErrorFields(fieldErrors);
+  const validationSummary =
+    !pending && invalidFields.length > 0
+      ? t("validation.summary", {
+          fields: invalidFields.map((field) => fieldLabel(field)).join(", "),
+        })
+      : undefined;
+
+  function fieldLabel(field: RegistrationFieldName): string {
+    switch (field) {
+      case "session_ids":
+        return t("sessions");
+      case "first_name":
+        return t("firstName");
+      case "last_name":
+        return t("lastName");
+      case "partner_first_name":
+        return t("partnerFirstName");
+      case "partner_last_name":
+        return t("partnerLastName");
+      case "email":
+        return t("email");
+      case "locality":
+        return t("locality");
+      case "other_locality":
+        return t("otherLocalityLabel");
+      case "site_id":
+        return t("site");
+      case "confirmed_adult":
+        return t("confirmAdult");
+      case "accepted_rules":
+        return t("acceptRules");
+      case "confirm_duplicate":
+        return t("registerAnyway");
+      default:
+        return field satisfies never;
+    }
+  }
 
   return (
     <RegistrationFormContext
       value={{
-        state: state.fields,
+        state: { ...state.fields, errors: fieldErrors },
         actions: {
           setSeatType: (next) => dispatch({ type: "set_seat_type", seatType: next }),
           setOutline: (next) => dispatch({ type: "set_outline", outline: next }),
@@ -131,6 +197,7 @@ export function RegistrationForm(props: Props) {
           setLocality: (next) => dispatch({ type: "set_locality", locality: next }),
           setOtherLocality: (next) => dispatch({ type: "set_other_locality", otherLocality: next }),
           setSiteId: (next) => dispatch({ type: "set_site_id", siteId: next }),
+          clearError: (field) => dispatch({ type: "clear_field_error", field }),
         },
         meta: {
           defaults: d,
@@ -143,6 +210,7 @@ export function RegistrationForm(props: Props) {
     >
       <chakra.form
         key={state.formKey}
+        noValidate
         onSubmit={onSubmit}
         display="flex"
         flexDirection="column"
@@ -153,8 +221,8 @@ export function RegistrationForm(props: Props) {
         {picksSessions(seatType) && (
           <SessionsSection
             sessions={props.sessions}
-            missing={sessionsMissing}
-            onPick={() => dispatch({ type: "clear_sessions_missing" })}
+            missing={Boolean(fieldErrors.session_ids)}
+            onPick={() => dispatch({ type: "clear_field_error", field: "session_ids" })}
           />
         )}
         <AboutYouSection />
@@ -164,12 +232,44 @@ export function RegistrationForm(props: Props) {
           status={state.actionStatus}
           // Hidden while sending, so each answer mounts afresh and takes focus.
           message={pending ? undefined : props.messages[state.actionStatus]}
+          validationSummary={validationSummary}
+          duplicateError={
+            fieldErrors.confirm_duplicate ? t("validation.confirmRequired") : undefined
+          }
+          onConfirmDuplicateChange={() =>
+            dispatch({ type: "clear_field_error", field: "confirm_duplicate" })
+          }
           pending={pending}
           label={props.submitLabel}
         />
       </chakra.form>
     </RegistrationFormContext>
   );
+}
+
+function readText(form: FormData, name: string): string {
+  const value = form.get(name);
+  return typeof value === "string" ? value : "";
+}
+
+function focusInvalidField(formEl: HTMLFormElement, field: RegistrationFieldName) {
+  const el = formEl.querySelector<HTMLElement>(`[name="${field}"]`);
+  if (!el) return;
+  let scrollTarget: HTMLElement = el;
+  if (field === "session_ids") {
+    scrollTarget = el.closest("fieldset") ?? el;
+  } else if (
+    field === "confirmed_adult" ||
+    field === "accepted_rules" ||
+    field === "confirm_duplicate"
+  ) {
+    scrollTarget = el.closest("label") ?? el;
+  }
+  scrollTarget.scrollIntoView({
+    behavior: "smooth",
+    block: field === "session_ids" ? "start" : "center",
+  });
+  el.focus({ preventScroll: true });
 }
 
 function summarize(

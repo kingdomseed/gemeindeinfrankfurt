@@ -10,6 +10,8 @@ export function TextField(props: {
   value: string | undefined;
   autoComplete: string;
   type?: "email" | "tel";
+  error?: string | undefined;
+  onChange?: () => void;
   // Phone is the one field a person may leave empty; every other one is required.
   optional?: boolean;
   disabled?: boolean;
@@ -19,6 +21,7 @@ export function TextField(props: {
     <FormField
       label={props.label}
       optionalLabel={props.optional ? t("optional") : undefined}
+      error={props.error}
       required={!props.optional}
       disabled={props.disabled}
     >
@@ -28,6 +31,9 @@ export function TextField(props: {
         defaultValue={props.value}
         autoComplete={props.autoComplete}
         spellCheck={props.type === "email" ? false : undefined}
+        autoCapitalize={props.type === "email" ? "none" : undefined}
+        autoCorrect={props.type === "email" ? "off" : undefined}
+        onChange={props.onChange}
       />
     </FormField>
   );
