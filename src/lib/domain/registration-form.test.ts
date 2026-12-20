@@ -160,6 +160,43 @@ describe("registrationFormReducer", () => {
     expect(s.actionStatus).toBe("duplicate");
     expect(s.view).toEqual({ phase: "editing", fieldErrors: {} });
   });
+
+  it("tracks recovery transitions and clears duplicate state when identity changes", () => {
+    let s = registrationFormReducer(baseState(), {
+      type: "submit_result",
+      result: { status: "duplicate" },
+    });
+    s = registrationFormReducer(s, { type: "recovery_start" });
+    expect(s.recovery).toBe("sending");
+    s = registrationFormReducer(s, { type: "recovery_result", status: "sent" });
+    expect(s.recovery).toBe("sent");
+    s = registrationFormReducer(s, {
+      type: "validation_failed",
+      errors: { confirm_duplicate: "required" },
+    });
+    expect(s.actionStatus).toBe("duplicate");
+    s = registrationFormReducer(s, { type: "identity_changed" });
+    expect(s.actionStatus).toBe("idle");
+    expect(s.recovery).toBe("idle");
+    expect(s.view).toEqual({ phase: "editing", fieldErrors: {} });
+
+    const unchanged = registrationFormReducer(s, { type: "identity_changed" });
+    expect(unchanged).toBe(s);
+  });
+
+  it("clears stale non-duplicate actionStatus on validation_failed", () => {
+    let s = registrationFormReducer(baseState(), {
+      type: "submit_result",
+      result: { status: "error" },
+    });
+    expect(s.actionStatus).toBe("error");
+    s = registrationFormReducer(s, {
+      type: "validation_failed",
+      errors: { first_name: "required" },
+    });
+    expect(s.actionStatus).toBe("idle");
+    expect(s.view).toEqual({ phase: "editing", fieldErrors: { first_name: "required" } });
+  });
 });
 
 describe("validateRegistrationForm", () => {

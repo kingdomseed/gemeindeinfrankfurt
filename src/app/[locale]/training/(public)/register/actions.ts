@@ -1,8 +1,8 @@
 "use server";
 
-import type { ActionState } from "@/features/registration/types";
+import type { ActionState, RecoveryState } from "@/features/registration/types";
 import type { Language } from "@/lib/domain/types";
-import { registerPublic } from "@/lib/registrations";
+import { registerPublic, requestPublicEditLink } from "@/lib/registrations";
 
 export async function register(
   locale: Language,
@@ -10,4 +10,8 @@ export async function register(
   form: FormData,
 ): Promise<ActionState> {
   return registerPublic(locale, form);
+}
+
+export async function sendEditLink(form: FormData): Promise<RecoveryState> {
+  return requestPublicEditLink(form);
 }

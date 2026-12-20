@@ -3,7 +3,7 @@ import { checkBotId } from "botid/server";
 import { z } from "zod";
 
 import type { FormState } from "@/features/coordinator/types";
-import type { ActionState, CancelState } from "@/features/registration/types";
+import type { ActionState, CancelState, RecoveryState } from "@/features/registration/types";
 import type { CoordinatorClient } from "@/lib/auth";
 import { calendarUrl as defaultCalendarUrl } from "@/lib/calendar";
 import {
@@ -199,17 +199,45 @@ export async function findByToken(token: string) {
   return data;
 }
 
+// Escapes SQL LIKE wildcards so exact name matches stay literal.
+function escapeIlike(value: string): string {
+  return value.replace(/[%_\\]/g, "\\$&");
+}
+
+export const EDIT_LINK_COOLDOWN_MS = 10 * 60 * 1000;
+
 export async function hasPossibleDuplicate(trainingId: string, r: RegistrationInput) {
   const { count, error } = await createAdminClient()
     .from("registrations")
     .select("id", { count: "exact", head: true })
     .eq("training_id", trainingId)
     .eq("status", "active")
-    .ilike("email", r.email)
-    .ilike("first_name", r.first_name)
-    .ilike("last_name", r.last_name);
+    .ilike("first_name", escapeIlike(r.first_name))
+    .ilike("last_name", escapeIlike(r.last_name));
   if (error) throw error;
   return (count ?? 0) > 0;
+}
+
+const recoverySchema = z.object({
+  first_name: z.string().trim().min(1).max(100),
+  last_name: z.string().trim().min(1).max(100),
+  email: z.string().trim().toLowerCase().max(200).optional(),
+});
+
+function confirmationFromRecord(existing: StoredRegistrationRecord): ConfirmationRegistration {
+  return {
+    firstName: existing.first_name,
+    email: existing.email,
+    seatType: existing.seat_type,
+    localityId: existing.locality_id,
+    otherLocality: existing.other_locality,
+    siteId: existing.site_id,
+    groupLanguage: existing.group_language,
+    outlineLanguage: existing.outline_language,
+    secondOutlineLanguage: existing.second_outline_language,
+    sessionIds: existing.registration_sessions.map((s) => s.session_id),
+    waived: existing.waiver !== null,
+  };
 }
 
 export type StoredRegistrationRecord = {
@@ -252,6 +280,12 @@ export type RegistrationStore<TClient = CoordinatorClient> = {
   findByToken: (token: string) => Promise<StoredRegistrationRecord | null>;
   findForCoordinator: (client: TClient, id: string) => Promise<StoredRegistrationRecord | null>;
   hasPossibleDuplicate: (trainingId: string, input: RegistrationInput) => Promise<boolean>;
+  findActiveByName: (
+    trainingId: string,
+    firstName: string,
+    lastName: string,
+  ) => Promise<StoredRegistrationRecord[]>;
+  lastLinkSentAt: (registrationId: string) => Promise<Date | null>;
   createRegistration: (args: {
     trainingId: string;
     locale: Language;
@@ -292,7 +326,7 @@ export type RegistrationStore<TClient = CoordinatorClient> = {
     };
   }) => Promise<SavePaymentResult>;
   replaceEditToken: (args: {
-    client: TClient;
+    client?: TClient;
     registrationId: string;
     editTokenHash: string;
     actorName: string;
@@ -385,6 +419,33 @@ function createSupabaseStore(): RegistrationStore {
       return data;
     },
     hasPossibleDuplicate,
+    async findActiveByName(trainingId, firstName, lastName) {
+      const { data, error } = await createAdminClient()
+        .from("registrations")
+        .select(
+          "id, training_id, status, seat_type, first_name, last_name, partner_first_name, partner_last_name, email, locale, group_language, outline_language, second_outline_language, locality_id, other_locality, site_id, waiver, waiver_reason, fee_paid, fee_paid_on, fee_transaction, outline_paid, outline_paid_on, outline_transaction, updated_at, registration_sessions(session_id)",
+        )
+        .eq("training_id", trainingId)
+        .eq("status", "active")
+        .ilike("first_name", escapeIlike(firstName))
+        .ilike("last_name", escapeIlike(lastName))
+        .order("created_at", { ascending: false })
+        .limit(10);
+      if (error) throw error;
+      return data;
+    },
+    async lastLinkSentAt(registrationId) {
+      const { data, error } = await createAdminClient()
+        .from("registration_events")
+        .select("created_at")
+        .eq("registration_id", registrationId)
+        .eq("kind", "link_sent")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      return data ? new Date(data.created_at) : null;
+    },
     async createRegistration({ trainingId, locale, editTokenHash, input }) {
       const shared = input.seat_type === "shared";
       const partnerFirstName = shared ? (input.partner_first_name ?? null) : null;
@@ -457,12 +518,13 @@ function createSupabaseStore(): RegistrationStore {
       return paymentResultSchema.parse(data);
     },
     async replaceEditToken({ client, registrationId, editTokenHash, actorName }) {
-      const { error: updateError } = await client
+      const db = client ?? createAdminClient();
+      const { error: updateError } = await db
         .from("registrations")
         .update({ edit_token_hash: editTokenHash })
         .eq("id", registrationId);
       if (updateError) throw updateError;
-      const { error: eventError } = await client.from("registration_events").insert({
+      const { error: eventError } = await db.from("registration_events").insert({
         registration_id: registrationId,
         kind: "link_sent",
         actor_name: actorName,
@@ -722,19 +784,7 @@ export function createRegistrationLifecycle<TClient = CoordinatorClient>(
       await mail.sendConfirmation({
         locale: existing.locale,
         training: await store.getTrainingById(existing.training_id),
-        registration: {
-          firstName: existing.first_name,
-          email: existing.email,
-          seatType: existing.seat_type,
-          localityId: existing.locality_id,
-          otherLocality: existing.other_locality,
-          siteId: existing.site_id,
-          groupLanguage: existing.group_language,
-          outlineLanguage: existing.outline_language,
-          secondOutlineLanguage: existing.second_outline_language,
-          sessionIds: existing.registration_sessions.map((s) => s.session_id),
-          waived: existing.waiver !== null,
-        },
+        registration: confirmationFromRecord(existing),
         registrationId,
         token,
       });
@@ -745,6 +795,79 @@ export function createRegistrationLifecycle<TClient = CoordinatorClient>(
         actorName,
       });
       return { status: "saved" };
+    },
+
+    async requestPublicEditLink(form: FormData): Promise<RecoveryState> {
+      const verification = await deps.checkBot();
+      if (verification.isBot) return { status: "error" };
+
+      const rawFirst = form.get("first_name");
+      const rawLast = form.get("last_name");
+      const rawEmail = form.get("email");
+      const parsed = recoverySchema.safeParse({
+        first_name: typeof rawFirst === "string" ? rawFirst : "",
+        last_name: typeof rawLast === "string" ? rawLast : "",
+        email: typeof rawEmail === "string" ? rawEmail : undefined,
+      });
+      if (!parsed.success) return { status: "error" };
+
+      const training = await store.getPublishedTraining();
+      if (!training) return { status: "error" };
+
+      const matches = await store.findActiveByName(
+        training.id,
+        parsed.data.first_name,
+        parsed.data.last_name,
+      );
+      // Do not reveal whether the name exists or which email address is on file.
+      if (matches.length === 0) return { status: "sent" };
+
+      const typedEmail = parsed.data.email;
+      const emailMatches = typedEmail
+        ? matches.filter((m) => m.email.trim().toLowerCase() === typedEmail)
+        : [];
+      const pool = emailMatches.length > 0 ? emailMatches : matches;
+      const seenEmails = new Set<string>();
+      const targets: StoredRegistrationRecord[] = [];
+      for (const row of pool) {
+        const key = row.email.trim().toLowerCase();
+        if (seenEmails.has(key)) continue;
+        seenEmails.add(key);
+        targets.push(row);
+        if (targets.length === 3) break;
+      }
+
+      const cooldownCutoff = deps.now().getTime() - EDIT_LINK_COOLDOWN_MS;
+      const checks = await Promise.all(
+        targets.map(async (existing) => ({
+          existing,
+          lastSent: await store.lastLinkSentAt(existing.id),
+        })),
+      );
+      const eligible = checks.filter(
+        (c) => c.lastSent === null || c.lastSent.getTime() <= cooldownCutoff,
+      );
+      if (eligible.length === 0) return { status: "cooldown" };
+
+      await Promise.all(
+        eligible.map(async ({ existing }) => {
+          // The email goes first: if sending fails, the old link keeps working.
+          const { token, hash } = deps.newToken();
+          await mail.sendConfirmation({
+            locale: existing.locale,
+            training,
+            registration: confirmationFromRecord(existing),
+            registrationId: existing.id,
+            token,
+          });
+          await store.replaceEditToken({
+            registrationId: existing.id,
+            editTokenHash: hash,
+            actorName: "",
+          });
+        }),
+      );
+      return { status: "sent" };
     },
   };
 }
@@ -769,6 +892,10 @@ function lifecycle() {
 
 export function registerPublic(locale: Language, form: FormData): Promise<ActionState> {
   return lifecycle().registerPublic(locale, form);
+}
+
+export function requestPublicEditLink(form: FormData): Promise<RecoveryState> {
+  return lifecycle().requestPublicEditLink(form);
 }
 
 export function updateByToken(

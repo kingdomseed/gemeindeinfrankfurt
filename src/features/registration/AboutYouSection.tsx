@@ -27,7 +27,10 @@ export function AboutYouSection() {
           label={t("firstName")}
           value={d?.first_name}
           error={state.errors.first_name ? t("validation.required") : undefined}
-          onChange={() => actions.clearError("first_name")}
+          onChange={() => {
+            actions.clearError("first_name");
+            actions.onIdentityChange();
+          }}
         />
         <TextField
           name="last_name"
@@ -35,7 +38,10 @@ export function AboutYouSection() {
           label={t("lastName")}
           value={d?.last_name}
           error={state.errors.last_name ? t("validation.required") : undefined}
-          onChange={() => actions.clearError("last_name")}
+          onChange={() => {
+            actions.clearError("last_name");
+            actions.onIdentityChange();
+          }}
         />
         {state.seatType === "shared" && (
           <>

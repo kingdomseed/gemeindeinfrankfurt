@@ -28,6 +28,7 @@ export type RegistrationFormContextValue = {
     setOtherLocality: (o: string) => void;
     setSiteId: (s: string) => void;
     clearError: (field: RegistrationFieldName) => void;
+    onIdentityChange: () => void;
   };
   meta: {
     // The stored registration on the edit pages; absent when registering.
