@@ -11,7 +11,7 @@ import { getPublishedTraining } from "@/lib/data";
 import { canRegister } from "@/lib/domain/cutoffs";
 import { trainingDates } from "@/lib/domain/sessions";
 
-import { register } from "./actions";
+import { register, sendEditLink } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +50,7 @@ export default async function RegisterPage({ params }: PageProps<"/[locale]/trai
         )}
         submitLabel={t("submit")}
         action={register.bind(null, locale)}
+        onSendEditLink={sendEditLink}
         messages={{
           done: t("done"),
           error: t("error"),

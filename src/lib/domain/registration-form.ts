@@ -132,10 +132,13 @@ export type RegistrationFormView<TSummary> =
   | { phase: "submitting"; pendingReceipt: RegistrationReceipt<TSummary> }
   | { phase: "receipt"; calendarUrl: string; receipt: RegistrationReceipt<TSummary> };
 
+export type RecoveryPhase = "idle" | "sending" | "sent" | "cooldown" | "error";
+
 export type RegistrationFormState<TSummary> = {
   fields: RegistrationFormFields;
   formKey: number;
   actionStatus: RegistrationActionResult["status"];
+  recovery: RecoveryPhase;
   view: RegistrationFormView<TSummary>;
 };
 
@@ -148,6 +151,9 @@ export type RegistrationFormAction<TSummary> =
   | { type: "set_site_id"; siteId: string }
   | { type: "validation_failed"; errors: RegistrationFieldErrors }
   | { type: "clear_field_error"; field: RegistrationFieldName }
+  | { type: "identity_changed" }
+  | { type: "recovery_start" }
+  | { type: "recovery_result"; status: Exclude<RecoveryPhase, "idle" | "sending"> }
   | { type: "submit_start"; receipt: RegistrationReceipt<TSummary> }
   | { type: "submit_result"; result: RegistrationActionResult }
   | { type: "register_another" };
@@ -191,6 +197,7 @@ export function initialRegistrationForm<TSummary>(init: {
     },
     formKey: 0,
     actionStatus: "idle",
+    recovery: "idle",
     view: { phase: "editing", fieldErrors: {} },
   };
 }
@@ -288,7 +295,11 @@ export function registrationFormReducer<TSummary>(
     }
     case "validation_failed":
       return state.view.phase === "editing"
-        ? { ...state, view: { phase: "editing", fieldErrors: action.errors } }
+        ? {
+            ...state,
+            actionStatus: state.actionStatus === "duplicate" ? "duplicate" : "idle",
+            view: { phase: "editing", fieldErrors: action.errors },
+          }
         : state;
     case "clear_field_error": {
       if (state.view.phase !== "editing") return state;
@@ -296,9 +307,34 @@ export function registrationFormReducer<TSummary>(
       if (fieldErrors === state.view.fieldErrors) return state;
       return { ...state, view: { phase: "editing", fieldErrors } };
     }
+    case "identity_changed": {
+      if (state.view.phase !== "editing" || state.actionStatus !== "duplicate") return state;
+      return {
+        ...state,
+        actionStatus: "idle",
+        recovery: "idle",
+        view: {
+          phase: "editing",
+          fieldErrors: omitFieldErrors(state.view.fieldErrors, ["confirm_duplicate"]),
+        },
+      };
+    }
+    case "recovery_start":
+      if (state.view.phase !== "editing" || state.actionStatus !== "duplicate") return state;
+      return { ...state, recovery: "sending" };
+    case "recovery_result":
+      if (
+        state.view.phase !== "editing" ||
+        state.actionStatus !== "duplicate" ||
+        state.recovery !== "sending"
+      ) {
+        return state;
+      }
+      return { ...state, recovery: action.status };
     case "submit_start":
       return {
         ...state,
+        recovery: "idle",
         view: { phase: "submitting", pendingReceipt: action.receipt },
       };
     case "submit_result": {
@@ -324,6 +360,7 @@ export function registrationFormReducer<TSummary>(
         fields: state.fields,
         formKey: state.formKey + 1,
         actionStatus: "idle",
+        recovery: "idle",
         view: { phase: "editing", fieldErrors: {} },
       };
     default:

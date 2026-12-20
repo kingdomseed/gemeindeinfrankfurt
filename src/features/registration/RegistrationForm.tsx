@@ -2,7 +2,7 @@
 
 import { chakra } from "@chakra-ui/react";
 import { useLocale, useTranslations } from "next-intl";
-import { useReducer, useTransition, type SyntheticEvent } from "react";
+import { useReducer, useRef, useTransition, type SyntheticEvent } from "react";
 
 import { computeFees } from "@/lib/domain/fees";
 import {
@@ -33,6 +33,7 @@ import type {
   ActionState,
   ActionStatus,
   PaymentDetails,
+  RecoveryState,
   RegistrationDefaults,
   SessionOption,
   SubmittedSummary,
@@ -49,6 +50,7 @@ type Props = {
   seatLocked?: boolean;
   submitLabel: string;
   action: (prev: ActionState, form: FormData) => Promise<ActionState>;
+  onSendEditLink?: (form: FormData) => Promise<RecoveryState>;
   // Text shown after a submit, for each status this form's action can answer.
   messages: Partial<Record<ActionStatus, string>>;
 };
@@ -67,7 +69,9 @@ export function RegistrationForm(props: Props) {
       siteIds: props.sites.map((s) => s.id),
     }),
   );
+  const formRef = useRef<HTMLFormElement>(null);
   const [transitionPending, startTransition] = useTransition();
+  const [recoveryPending, startRecoveryTransition] = useTransition();
 
   const { seatType, outline, second } = state.fields;
   const anaheim = seatType === "anaheim";
@@ -186,6 +190,38 @@ export function RegistrationForm(props: Props) {
     }
   }
 
+  function handleRequestEditLink() {
+    const send = props.onSendEditLink;
+    const formEl = formRef.current;
+    if (
+      !send ||
+      !formEl ||
+      recoveryPending ||
+      pending ||
+      state.recovery === "sending" ||
+      state.recovery === "sent"
+    ) {
+      return;
+    }
+    const current = new FormData(formEl);
+    const payload = new FormData();
+    payload.set("first_name", readText(current, "first_name"));
+    payload.set("last_name", readText(current, "last_name"));
+    payload.set("email", readText(current, "email"));
+    dispatch({ type: "recovery_start" });
+    startRecoveryTransition(async () => {
+      try {
+        const result = await send(payload);
+        dispatch({
+          type: "recovery_result",
+          status: result.status === "idle" ? "error" : result.status,
+        });
+      } catch {
+        dispatch({ type: "recovery_result", status: "error" });
+      }
+    });
+  }
+
   return (
     <RegistrationFormContext
       value={{
@@ -198,6 +234,7 @@ export function RegistrationForm(props: Props) {
           setOtherLocality: (next) => dispatch({ type: "set_other_locality", otherLocality: next }),
           setSiteId: (next) => dispatch({ type: "set_site_id", siteId: next }),
           clearError: (field) => dispatch({ type: "clear_field_error", field }),
+          onIdentityChange: () => dispatch({ type: "identity_changed" }),
         },
         meta: {
           defaults: d,
@@ -210,6 +247,7 @@ export function RegistrationForm(props: Props) {
     >
       <chakra.form
         key={state.formKey}
+        ref={formRef}
         noValidate
         onSubmit={onSubmit}
         display="flex"
@@ -239,6 +277,8 @@ export function RegistrationForm(props: Props) {
           onConfirmDuplicateChange={() =>
             dispatch({ type: "clear_field_error", field: "confirm_duplicate" })
           }
+          recoveryStatus={recoveryPending ? "sending" : state.recovery}
+          onRequestEditLink={props.onSendEditLink ? handleRequestEditLink : undefined}
           pending={pending}
           label={props.submitLabel}
         />

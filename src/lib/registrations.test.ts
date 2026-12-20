@@ -1,11 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { TrainingWithSessions } from "@/lib/data";
 
 import {
   createRegistrationLifecycle,
+  EDIT_LINK_COOLDOWN_MS,
+  matchesExactName,
   parsePaymentForm,
   parseRegistrationForm,
+  toIlikePattern,
   validateForTraining,
   type LockedSeat,
   type RegistrationLifecycleDeps,
@@ -139,6 +142,8 @@ function makeHarness(
     isBot?: boolean;
     training?: TrainingWithSessions | null;
     duplicate?: boolean;
+    activeByName?: StoredRegistrationRecord[];
+    lastLinkSentAt?: Date | null | ((id: string) => Date | null);
     byToken?: StoredRegistrationRecord | null;
     byCoordinator?: StoredRegistrationRecord | null;
     saveResult?: "saved" | "stale" | "not_found";
@@ -146,7 +151,7 @@ function makeHarness(
     mergeResult?: "merged" | "not_found";
     paymentResult?: "saved" | "stale" | "not_found";
     groupPlaceError?: Error;
-    sendConfirmationError?: Error;
+    sendConfirmationError?: Error | ((registrationId: string) => Error | null);
   } = {},
 ) {
   const created: Parameters<RegistrationStore<FakeClient>["createRegistration"]>[0][] = [];
@@ -196,6 +201,14 @@ function makeHarness(
     hasPossibleDuplicate() {
       return Promise.resolve(options.duplicate ?? false);
     },
+    findActiveByName() {
+      return Promise.resolve(options.activeByName ?? []);
+    },
+    lastLinkSentAt(registrationId) {
+      const cfg = options.lastLinkSentAt;
+      if (typeof cfg === "function") return Promise.resolve(cfg(registrationId));
+      return Promise.resolve(cfg ?? null);
+    },
     createRegistration(args) {
       created.push(args);
       return Promise.resolve(REG_ID);
@@ -235,7 +248,11 @@ function makeHarness(
     mail: {
       sendConfirmation(args) {
         confirmations.push(args);
-        if (options.sendConfirmationError) return Promise.reject(options.sendConfirmationError);
+        const err =
+          typeof options.sendConfirmationError === "function"
+            ? options.sendConfirmationError(args.registrationId)
+            : options.sendConfirmationError;
+        if (err) return Promise.reject(err);
         return Promise.resolve();
       },
       sendCancellation(args) {
@@ -545,5 +562,177 @@ describe("createRegistrationLifecycle", () => {
     expect(okCalls.confirmations).toHaveLength(1);
     expect(okCalls.replacedTokens[0]?.editTokenHash).toBe("tok-hash");
     expect(okCalls.replacedTokens[0]?.actorName).toBe("Coord One");
+  });
+
+  it("stops bots and invalid names on requestPublicEditLink", async () => {
+    const { lifecycle: botLifecycle, calls: botCalls } = makeHarness({ isBot: true });
+    expect(
+      await botLifecycle.requestPublicEditLink(
+        makeForm({ first_name: "Test", last_name: "Person" }),
+      ),
+    ).toEqual({ status: "error" });
+    expect(botCalls.trainingLookups).toBe(0);
+
+    const { lifecycle, calls } = makeHarness();
+    expect(
+      await lifecycle.requestPublicEditLink(makeForm({ first_name: "  ", last_name: "Person" })),
+    ).toEqual({ status: "error" });
+    expect(calls.confirmations).toHaveLength(0);
+  });
+
+  it("returns sent without emailing when no active registration matches", async () => {
+    const { lifecycle, calls } = makeHarness({ activeByName: [] });
+    expect(
+      await lifecycle.requestPublicEditLink(
+        makeForm({ first_name: "Unknown", last_name: "Person", email: "other@example.test" }),
+      ),
+    ).toEqual({ status: "sent" });
+    expect(calls.confirmations).toHaveLength(0);
+    expect(calls.replacedTokens).toHaveLength(0);
+  });
+
+  it("emails the address on file before rotating the token with empty actorName", async () => {
+    const record = storedRecord({ id: REG_ID, email: "on-file@example.test", locale: "de" });
+    const { lifecycle: failLifecycle, calls: failCalls } = makeHarness({
+      activeByName: [record],
+      sendConfirmationError: new Error("smtp down"),
+    });
+    await expect(
+      failLifecycle.requestPublicEditLink(
+        makeForm({ first_name: "Test", last_name: "Person", email: "different@example.test" }),
+      ),
+    ).rejects.toThrow("smtp down");
+    expect(failCalls.replacedTokens).toHaveLength(0);
+
+    const { lifecycle, calls } = makeHarness({ activeByName: [record] });
+    expect(
+      await lifecycle.requestPublicEditLink(
+        makeForm({ first_name: "Test", last_name: "Person", email: "different@example.test" }),
+      ),
+    ).toEqual({ status: "sent" });
+    expect(calls.confirmations).toHaveLength(1);
+    expect(calls.confirmations[0]?.registration.email).toBe("on-file@example.test");
+    expect(calls.confirmations[0]?.locale).toBe("de");
+    expect(calls.replacedTokens).toEqual([
+      { registrationId: REG_ID, editTokenHash: "tok-hash", actorName: "" },
+    ]);
+  });
+
+  it("prefers matching email, otherwise deduplicates newest per email up to 3", async () => {
+    const r1 = storedRecord({ id: "r1", email: "one@example.test" });
+    const r2 = storedRecord({ id: "r2", email: "two@example.test" });
+    const r3 = storedRecord({ id: "r3", email: "three@example.test" });
+    const r4 = storedRecord({ id: "r4", email: "four@example.test" });
+    const r1Older = storedRecord({ id: "r1-old", email: "ONE@example.test" });
+
+    const { lifecycle: matchEmail, calls: matchCalls } = makeHarness({
+      activeByName: [r1, r2],
+    });
+    expect(
+      await matchEmail.requestPublicEditLink(
+        makeForm({ first_name: "Test", last_name: "Person", email: "two@example.test" }),
+      ),
+    ).toEqual({ status: "sent" });
+    expect(matchCalls.confirmations.map((c) => c.registrationId)).toEqual(["r2"]);
+
+    const { lifecycle: dedupe, calls: dedupeCalls } = makeHarness({
+      activeByName: [r1, r1Older, r2, r3, r4],
+    });
+    expect(
+      await dedupe.requestPublicEditLink(
+        makeForm({ first_name: "Test", last_name: "Person", email: "nomatch@example.test" }),
+      ),
+    ).toEqual({ status: "sent" });
+    expect(dedupeCalls.confirmations.map((c) => c.registrationId)).toEqual(["r1", "r2", "r3"]);
+  });
+
+  it("enforces the 10-minute cooldown per registration", async () => {
+    const now = new Date("2027-01-10T12:00:00.000Z");
+    const record = storedRecord({ id: REG_ID });
+
+    const { lifecycle: tooSoon, calls: soonCalls } = makeHarness({
+      now,
+      activeByName: [record],
+      lastLinkSentAt: new Date(now.getTime() - EDIT_LINK_COOLDOWN_MS + 1000),
+    });
+    expect(
+      await tooSoon.requestPublicEditLink(makeForm({ first_name: "Test", last_name: "Person" })),
+    ).toEqual({ status: "cooldown" });
+    expect(soonCalls.confirmations).toHaveLength(0);
+    expect(soonCalls.replacedTokens).toHaveLength(0);
+
+    const { lifecycle: allowed, calls: allowedCalls } = makeHarness({
+      now,
+      activeByName: [record],
+      lastLinkSentAt: new Date(now.getTime() - EDIT_LINK_COOLDOWN_MS),
+    });
+    expect(
+      await allowed.requestPublicEditLink(makeForm({ first_name: "Test", last_name: "Person" })),
+    ).toEqual({ status: "sent" });
+    expect(allowedCalls.confirmations).toHaveLength(1);
+    expect(allowedCalls.replacedTokens).toHaveLength(1);
+  });
+
+  it("escapes LIKE wildcards and neutralizes PostgREST * wildcards", () => {
+    expect(toIlikePattern("*_%\\")).toBe("_\\_\\%\\\\");
+    expect(toIlikePattern("Müller")).toBe("Müller");
+    expect(toIlikePattern("Иван")).toBe("Иван");
+    expect(toIlikePattern("O'Connor*")).toBe("O'Connor_");
+
+    expect(matchesExactName({ first_name: " Anna ", last_name: "Müller" }, "anna", "müller")).toBe(
+      true,
+    );
+    expect(matchesExactName({ first_name: "Anna", last_name: "Müller" }, "*", "*")).toBe(false);
+    expect(matchesExactName({ first_name: "*", last_name: "B" }, "*", "b")).toBe(true);
+  });
+
+  it("sends only to eligible targets when cooldown is mixed", async () => {
+    const now = new Date("2027-01-10T12:00:00.000Z");
+    const cooled = storedRecord({ id: "r1", email: "one@example.test" });
+    const eligible = storedRecord({ id: "r2", email: "two@example.test" });
+    const { lifecycle, calls } = makeHarness({
+      now,
+      activeByName: [cooled, eligible],
+      lastLinkSentAt: (id) =>
+        id === "r1" ? new Date(now.getTime() - EDIT_LINK_COOLDOWN_MS + 1000) : null,
+    });
+    expect(
+      await lifecycle.requestPublicEditLink(makeForm({ first_name: "Test", last_name: "Person" })),
+    ).toEqual({ status: "sent" });
+    expect(calls.confirmations.map((c) => c.registrationId)).toEqual(["r2"]);
+    expect(calls.replacedTokens.map((t) => t.registrationId)).toEqual(["r2"]);
+  });
+
+  it("returns sent and rotates only succeeded targets on partial send failure", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const r1 = storedRecord({ id: "r1", email: "one@example.test" });
+      const r2 = storedRecord({ id: "r2", email: "two@example.test" });
+      const { lifecycle, calls } = makeHarness({
+        activeByName: [r1, r2],
+        sendConfirmationError: (id) => (id === "r1" ? new Error("temporary failure") : null),
+      });
+      expect(
+        await lifecycle.requestPublicEditLink(
+          makeForm({ first_name: "Test", last_name: "Person" }),
+        ),
+      ).toEqual({ status: "sent" });
+      expect(calls.replacedTokens.map((t) => t.registrationId)).toEqual(["r2"]);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("ignores optional email hints longer than 200 characters", async () => {
+    const record = storedRecord({ id: REG_ID, email: "on-file@example.test" });
+    const { lifecycle, calls } = makeHarness({ activeByName: [record] });
+    const longEmail = `${"a".repeat(210)}@example.test`;
+    expect(
+      await lifecycle.requestPublicEditLink(
+        makeForm({ first_name: "Test", last_name: "Person", email: longEmail }),
+      ),
+    ).toEqual({ status: "sent" });
+    expect(calls.confirmations.map((c) => c.registrationId)).toEqual([REG_ID]);
   });
 });

@@ -34,6 +34,10 @@ export type ActionState =
 
 export type ActionStatus = ActionState["status"];
 
+// What the edit-link recovery button answers.
+export type RecoveryStatus = "idle" | "sent" | "cooldown" | "error";
+export type RecoveryState = { status: RecoveryStatus };
+
 // What cancelling a registration answers.
 export type CancelState = { status: "idle" | "error" | "cancelled" | "locked" };
 
