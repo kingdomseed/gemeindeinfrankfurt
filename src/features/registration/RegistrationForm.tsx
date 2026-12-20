@@ -193,7 +193,16 @@ export function RegistrationForm(props: Props) {
   function handleRequestEditLink() {
     const send = props.onSendEditLink;
     const formEl = formRef.current;
-    if (!send || !formEl) return;
+    if (
+      !send ||
+      !formEl ||
+      recoveryPending ||
+      pending ||
+      state.recovery === "sending" ||
+      state.recovery === "sent"
+    ) {
+      return;
+    }
     const current = new FormData(formEl);
     const payload = new FormData();
     payload.set("first_name", readText(current, "first_name"));

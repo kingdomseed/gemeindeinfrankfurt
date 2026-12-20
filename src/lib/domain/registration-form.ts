@@ -320,8 +320,16 @@ export function registrationFormReducer<TSummary>(
       };
     }
     case "recovery_start":
+      if (state.view.phase !== "editing" || state.actionStatus !== "duplicate") return state;
       return { ...state, recovery: "sending" };
     case "recovery_result":
+      if (
+        state.view.phase !== "editing" ||
+        state.actionStatus !== "duplicate" ||
+        state.recovery !== "sending"
+      ) {
+        return state;
+      }
       return { ...state, recovery: action.status };
     case "submit_start":
       return {

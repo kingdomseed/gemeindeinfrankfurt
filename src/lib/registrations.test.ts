@@ -1,12 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { TrainingWithSessions } from "@/lib/data";
 
 import {
   createRegistrationLifecycle,
   EDIT_LINK_COOLDOWN_MS,
+  matchesExactName,
   parsePaymentForm,
   parseRegistrationForm,
+  toIlikePattern,
   validateForTraining,
   type LockedSeat,
   type RegistrationLifecycleDeps,
@@ -149,7 +151,7 @@ function makeHarness(
     mergeResult?: "merged" | "not_found";
     paymentResult?: "saved" | "stale" | "not_found";
     groupPlaceError?: Error;
-    sendConfirmationError?: Error;
+    sendConfirmationError?: Error | ((registrationId: string) => Error | null);
   } = {},
 ) {
   const created: Parameters<RegistrationStore<FakeClient>["createRegistration"]>[0][] = [];
@@ -246,7 +248,11 @@ function makeHarness(
     mail: {
       sendConfirmation(args) {
         confirmations.push(args);
-        if (options.sendConfirmationError) return Promise.reject(options.sendConfirmationError);
+        const err =
+          typeof options.sendConfirmationError === "function"
+            ? options.sendConfirmationError(args.registrationId)
+            : options.sendConfirmationError;
+        if (err) return Promise.reject(err);
         return Promise.resolve();
       },
       sendCancellation(args) {
@@ -665,5 +671,68 @@ describe("createRegistrationLifecycle", () => {
     ).toEqual({ status: "sent" });
     expect(allowedCalls.confirmations).toHaveLength(1);
     expect(allowedCalls.replacedTokens).toHaveLength(1);
+  });
+
+  it("escapes LIKE wildcards and neutralizes PostgREST * wildcards", () => {
+    expect(toIlikePattern("*_%\\")).toBe("_\\_\\%\\\\");
+    expect(toIlikePattern("Müller")).toBe("Müller");
+    expect(toIlikePattern("Иван")).toBe("Иван");
+    expect(toIlikePattern("O'Connor*")).toBe("O'Connor_");
+
+    expect(matchesExactName({ first_name: " Anna ", last_name: "Müller" }, "anna", "müller")).toBe(
+      true,
+    );
+    expect(matchesExactName({ first_name: "Anna", last_name: "Müller" }, "*", "*")).toBe(false);
+    expect(matchesExactName({ first_name: "*", last_name: "B" }, "*", "b")).toBe(true);
+  });
+
+  it("sends only to eligible targets when cooldown is mixed", async () => {
+    const now = new Date("2027-01-10T12:00:00.000Z");
+    const cooled = storedRecord({ id: "r1", email: "one@example.test" });
+    const eligible = storedRecord({ id: "r2", email: "two@example.test" });
+    const { lifecycle, calls } = makeHarness({
+      now,
+      activeByName: [cooled, eligible],
+      lastLinkSentAt: (id) =>
+        id === "r1" ? new Date(now.getTime() - EDIT_LINK_COOLDOWN_MS + 1000) : null,
+    });
+    expect(
+      await lifecycle.requestPublicEditLink(makeForm({ first_name: "Test", last_name: "Person" })),
+    ).toEqual({ status: "sent" });
+    expect(calls.confirmations.map((c) => c.registrationId)).toEqual(["r2"]);
+    expect(calls.replacedTokens.map((t) => t.registrationId)).toEqual(["r2"]);
+  });
+
+  it("returns sent and rotates only succeeded targets on partial send failure", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const r1 = storedRecord({ id: "r1", email: "one@example.test" });
+      const r2 = storedRecord({ id: "r2", email: "two@example.test" });
+      const { lifecycle, calls } = makeHarness({
+        activeByName: [r1, r2],
+        sendConfirmationError: (id) => (id === "r1" ? new Error("temporary failure") : null),
+      });
+      expect(
+        await lifecycle.requestPublicEditLink(
+          makeForm({ first_name: "Test", last_name: "Person" }),
+        ),
+      ).toEqual({ status: "sent" });
+      expect(calls.replacedTokens.map((t) => t.registrationId)).toEqual(["r2"]);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("ignores optional email hints longer than 200 characters", async () => {
+    const record = storedRecord({ id: REG_ID, email: "on-file@example.test" });
+    const { lifecycle, calls } = makeHarness({ activeByName: [record] });
+    const longEmail = `${"a".repeat(210)}@example.test`;
+    expect(
+      await lifecycle.requestPublicEditLink(
+        makeForm({ first_name: "Test", last_name: "Person", email: longEmail }),
+      ),
+    ).toEqual({ status: "sent" });
+    expect(calls.confirmations.map((c) => c.registrationId)).toEqual([REG_ID]);
   });
 });

@@ -199,29 +199,42 @@ export async function findByToken(token: string) {
   return data;
 }
 
-// Escapes SQL LIKE wildcards so exact name matches stay literal.
-function escapeIlike(value: string): string {
-  return value.replace(/[%_\\]/g, "\\$&");
+// Escapes SQL LIKE wildcards and neutralizes PostgREST's `*` alias for `%`
+// into a single-char `_` wildcard; callers always post-filter with matchesExactName.
+export function toIlikePattern(value: string): string {
+  return value.replace(/[%_\\]/g, "\\$&").replaceAll("*", "_");
+}
+
+export function matchesExactName(
+  row: { first_name: string; last_name: string },
+  firstName: string,
+  lastName: string,
+): boolean {
+  return (
+    row.first_name.trim().toLowerCase() === firstName.trim().toLowerCase() &&
+    row.last_name.trim().toLowerCase() === lastName.trim().toLowerCase()
+  );
 }
 
 export const EDIT_LINK_COOLDOWN_MS = 10 * 60 * 1000;
 
 export async function hasPossibleDuplicate(trainingId: string, r: RegistrationInput) {
-  const { count, error } = await createAdminClient()
+  const { data, error } = await createAdminClient()
     .from("registrations")
-    .select("id", { count: "exact", head: true })
+    .select("first_name, last_name")
     .eq("training_id", trainingId)
     .eq("status", "active")
-    .ilike("first_name", escapeIlike(r.first_name))
-    .ilike("last_name", escapeIlike(r.last_name));
+    .ilike("first_name", toIlikePattern(r.first_name))
+    .ilike("last_name", toIlikePattern(r.last_name))
+    .limit(10);
   if (error) throw error;
-  return (count ?? 0) > 0;
+  return data.some((row) => matchesExactName(row, r.first_name, r.last_name));
 }
 
 const recoverySchema = z.object({
   first_name: z.string().trim().min(1).max(100),
   last_name: z.string().trim().min(1).max(100),
-  email: z.string().trim().toLowerCase().max(200).optional(),
+  email: z.string().trim().toLowerCase().optional(),
 });
 
 function confirmationFromRecord(existing: StoredRegistrationRecord): ConfirmationRegistration {
@@ -427,12 +440,12 @@ function createSupabaseStore(): RegistrationStore {
         )
         .eq("training_id", trainingId)
         .eq("status", "active")
-        .ilike("first_name", escapeIlike(firstName))
-        .ilike("last_name", escapeIlike(lastName))
+        .ilike("first_name", toIlikePattern(firstName))
+        .ilike("last_name", toIlikePattern(lastName))
         .order("created_at", { ascending: false })
         .limit(10);
       if (error) throw error;
-      return data;
+      return data.filter((row) => matchesExactName(row, firstName, lastName));
     },
     async lastLinkSentAt(registrationId) {
       const { data, error } = await createAdminClient()
@@ -849,7 +862,7 @@ export function createRegistrationLifecycle<TClient = CoordinatorClient>(
       );
       if (eligible.length === 0) return { status: "cooldown" };
 
-      await Promise.all(
+      const settled = await Promise.allSettled(
         eligible.map(async ({ existing }) => {
           // The email goes first: if sending fails, the old link keeps working.
           const { token, hash } = deps.newToken();
@@ -867,6 +880,17 @@ export function createRegistrationLifecycle<TClient = CoordinatorClient>(
           });
         }),
       );
+      const errors: unknown[] = [];
+      for (const result of settled) {
+        if (result.status === "rejected") errors.push(result.reason);
+      }
+      if (errors.length === settled.length) {
+        const first = errors[0];
+        throw first instanceof Error ? first : new Error("Failed to send recovery edit link");
+      }
+      for (const err of errors) {
+        console.error("Failed to send a recovery edit link", err);
+      }
       return { status: "sent" };
     },
   };

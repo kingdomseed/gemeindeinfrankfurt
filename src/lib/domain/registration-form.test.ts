@@ -184,6 +184,30 @@ describe("registrationFormReducer", () => {
     expect(unchanged).toBe(s);
   });
 
+  it("ignores recovery actions outside duplicate state or after submit/identity reset", () => {
+    const idle = baseState();
+    expect(registrationFormReducer(idle, { type: "recovery_start" })).toBe(idle);
+    expect(registrationFormReducer(idle, { type: "recovery_result", status: "sent" })).toBe(idle);
+
+    let s = registrationFormReducer(idle, {
+      type: "submit_result",
+      result: { status: "duplicate" },
+    });
+    s = registrationFormReducer(s, { type: "recovery_start" });
+    const submitted = registrationFormReducer(s, {
+      type: "submit_start",
+      receipt: { fees, summary: "draft" },
+    });
+    expect(registrationFormReducer(submitted, { type: "recovery_result", status: "sent" })).toBe(
+      submitted,
+    );
+
+    const renamed = registrationFormReducer(s, { type: "identity_changed" });
+    expect(registrationFormReducer(renamed, { type: "recovery_result", status: "sent" })).toBe(
+      renamed,
+    );
+  });
+
   it("clears stale non-duplicate actionStatus on validation_failed", () => {
     let s = registrationFormReducer(baseState(), {
       type: "submit_result",
