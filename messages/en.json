@@ -198,7 +198,14 @@
     "summaryEmail": "Email",
     "messagesAll": "all {total} messages",
     "messagesChosen": "{count} of {total} messages",
-    "backToSchedule": "Back to the schedule"
+    "backToSchedule": "Back to the schedule",
+    "validation": {
+      "required": "Please fill in this field.",
+      "choose": "Please choose an option.",
+      "emailInvalid": "Please enter a valid email address.",
+      "confirmRequired": "Please tick this box to continue.",
+      "summary": "Please check before submitting: {fields}"
+    }
   },
   "edit": {
     "title": "Your registration",

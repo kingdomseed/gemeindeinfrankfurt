@@ -8,7 +8,7 @@ import { cardRecipe, noticeRecipe, panelRecipe, statusTagRecipe } from "./box-re
 // against the page (WCAG 1.4.11). Text fields are filled with the page colour
 // so they stay visible on tinted panels.
 const strong = { borderColor: "border.emphasized" };
-const field = { ...strong, bg: "bg" };
+const field = { ...strong, bg: "bg", _invalid: { borderColor: "border.error" } };
 // Declares the existing `lg` size so it can be the default; Chakra's styles for
 // it stay as they are.
 const lg = { lg: {} };
@@ -56,7 +56,10 @@ export const slotRecipes = {
   }),
   checkbox: defineSlotRecipe({
     slots: checkboxAnatomy.keys(),
-    variants: { variant: { outline: { control: strong } }, size: lg },
+    variants: {
+      variant: { outline: { control: { ...strong, _invalid: { borderColor: "border.error" } } } },
+      size: lg,
+    },
     defaultVariants: { size: "lg" },
   }),
   radioGroup: defineSlotRecipe({

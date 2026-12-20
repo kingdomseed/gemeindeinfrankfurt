@@ -1,4 +1,4 @@
-import { Button, Stack } from "@chakra-ui/react";
+import { Button, Stack, Text } from "@chakra-ui/react";
 import { useTranslations } from "next-intl";
 
 import { CheckboxChoice } from "@/components/ui/choice";
@@ -10,6 +10,9 @@ import type { ActionStatus } from "./types";
 export function SubmitArea(props: {
   status: ActionStatus;
   message: string | undefined;
+  validationSummary?: string | undefined;
+  duplicateError?: string | undefined;
+  onConfirmDuplicateChange?: (() => void) | undefined;
   pending: boolean;
   label: string;
 }) {
@@ -27,9 +30,29 @@ export function SubmitArea(props: {
         </Notice>
       )}
       {props.status === "duplicate" && (
-        <CheckboxChoice name="confirm_duplicate" required>
-          {t("registerAnyway")}
-        </CheckboxChoice>
+        <Stack gap="1">
+          <CheckboxChoice
+            name="confirm_duplicate"
+            required
+            invalid={Boolean(props.duplicateError)}
+            describedBy={props.duplicateError ? "confirm-duplicate-error" : undefined}
+            {...(props.onConfirmDuplicateChange && {
+              onCheckedChange: props.onConfirmDuplicateChange,
+            })}
+          >
+            {t("registerAnyway")}
+          </CheckboxChoice>
+          {props.duplicateError && (
+            <Text id="confirm-duplicate-error" fontSize="sm" color="fg.error" ps="8">
+              {props.duplicateError}
+            </Text>
+          )}
+        </Stack>
+      )}
+      {props.validationSummary && (
+        <Notice tone="warning" announce="alert">
+          {props.validationSummary}
+        </Notice>
       )}
       <Button
         type="submit"

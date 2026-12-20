@@ -1,5 +1,9 @@
 import { createContext, use } from "react";
 
+import type {
+  RegistrationFieldErrors,
+  RegistrationFieldName,
+} from "@/lib/domain/registration-form";
 import type { Language, LocalityOption, SeatType, SiteOption } from "@/lib/domain/types";
 
 import type { RegistrationDefaults } from "./types";
@@ -14,6 +18,7 @@ export type RegistrationFormContextValue = {
     locality: string;
     otherLocality: string;
     siteId: string;
+    errors: RegistrationFieldErrors;
   };
   actions: {
     setSeatType: (s: SeatType) => void;
@@ -22,6 +27,7 @@ export type RegistrationFormContextValue = {
     setLocality: (l: string) => void;
     setOtherLocality: (o: string) => void;
     setSiteId: (s: string) => void;
+    clearError: (field: RegistrationFieldName) => void;
   };
   meta: {
     // The stored registration on the edit pages; absent when registering.

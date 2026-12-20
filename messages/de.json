@@ -198,7 +198,14 @@
     "summaryEmail": "E-Mail",
     "messagesAll": "alle {total} Botschaften",
     "messagesChosen": "{count} von {total} Botschaften",
-    "backToSchedule": "Zurück zum Zeitplan"
+    "backToSchedule": "Zurück zum Zeitplan",
+    "validation": {
+      "required": "Bitte fülle dieses Feld aus.",
+      "choose": "Bitte wähle eine Option aus.",
+      "emailInvalid": "Bitte gib eine gültige E-Mail-Adresse ein.",
+      "confirmRequired": "Bitte setze dieses Häkchen, um fortzufahren.",
+      "summary": "Bitte vor dem Absenden prüfen: {fields}"
+    }
   },
   "edit": {
     "title": "Deine Anmeldung",

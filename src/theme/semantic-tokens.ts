@@ -30,6 +30,7 @@ export const semanticTokens = defineSemanticTokens({
       DEFAULT: mode("line.light", "line.dark"),
       muted: mode("line.light", "line.dark"),
       emphasized: mode("line.strongLight", "line.strongDark"),
+      error: mode("status.dangerFgLight", "status.dangerFgDark"),
     },
     // A full colour palette, so `colorPalette="brand"` works on any component.
     brand: {

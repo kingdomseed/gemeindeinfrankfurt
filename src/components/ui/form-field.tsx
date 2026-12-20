@@ -6,12 +6,18 @@ export function FormField(props: {
   label: string;
   optionalLabel?: string | undefined;
   help?: string | undefined;
+  error?: string | undefined;
   required?: boolean | undefined;
   disabled?: boolean | undefined;
   children: ReactNode;
 }) {
   return (
-    <Field.Root required={props.required} disabled={props.disabled} gap="1">
+    <Field.Root
+      required={props.required}
+      invalid={Boolean(props.error)}
+      disabled={props.disabled}
+      gap="1"
+    >
       <Field.Label fontSize="md" fontWeight="normal">
         {props.label}
         {props.optionalLabel && (
@@ -21,6 +27,7 @@ export function FormField(props: {
         )}
       </Field.Label>
       {props.children}
+      {props.error && <Field.ErrorText>{props.error}</Field.ErrorText>}
       {props.help && <Field.HelperText>{props.help}</Field.HelperText>}
     </Field.Root>
   );

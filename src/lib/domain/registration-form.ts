@@ -1,5 +1,113 @@
+import { z } from "zod";
+
 import type { FeeBreakdown } from "./fees";
 import type { Language, SeatType } from "./types";
+
+export const registrationFieldOrder = [
+  "session_ids",
+  "first_name",
+  "last_name",
+  "partner_first_name",
+  "partner_last_name",
+  "email",
+  "locality",
+  "other_locality",
+  "site_id",
+  "confirmed_adult",
+  "accepted_rules",
+  "confirm_duplicate",
+] as const;
+
+export type RegistrationFieldName = (typeof registrationFieldOrder)[number];
+
+export type RegistrationFieldReason = "required" | "invalid";
+
+export type RegistrationFieldErrors = Partial<
+  Record<RegistrationFieldName, RegistrationFieldReason>
+>;
+
+export type RegistrationValidationInput = {
+  seatType: SeatType;
+  seatLocked: boolean;
+  hasSites: boolean;
+  requireDuplicateConfirm: boolean;
+  values: {
+    sessionCount: number;
+    firstName: string;
+    lastName: string;
+    partnerFirstName: string;
+    partnerLastName: string;
+    email: string;
+    locality: string;
+    otherLocality: string;
+    siteId: string;
+    confirmedAdult: boolean;
+    acceptedRules: boolean;
+    confirmDuplicate: boolean;
+  };
+};
+
+const emailSchema = z.email().max(200);
+
+// Checks the same required and format rules as the server's registrationSchema
+// so users get clear inline errors before submitting (especially on iOS Safari).
+export function validateRegistrationForm(
+  input: RegistrationValidationInput,
+): RegistrationFieldErrors {
+  const { values } = input;
+  const errors: RegistrationFieldErrors = {};
+  if (!input.seatLocked && input.seatType === "part_time" && values.sessionCount === 0) {
+    errors.session_ids = "required";
+  }
+  if (values.firstName.trim().length === 0) errors.first_name = "required";
+  if (values.lastName.trim().length === 0) errors.last_name = "required";
+  if (!input.seatLocked && input.seatType === "shared") {
+    if (values.partnerFirstName.trim().length === 0) errors.partner_first_name = "required";
+    if (values.partnerLastName.trim().length === 0) errors.partner_last_name = "required";
+  }
+  const email = values.email.trim().toLowerCase();
+  if (email.length === 0) {
+    errors.email = "required";
+  } else if (!emailSchema.safeParse(email).success) {
+    errors.email = "invalid";
+  }
+  const locality = values.locality.trim();
+  if (locality.length === 0) {
+    errors.locality = "required";
+  } else if (locality === "other" && values.otherLocality.trim().length === 0) {
+    errors.other_locality = "required";
+  }
+  if (input.hasSites && values.siteId.trim().length === 0) errors.site_id = "required";
+  if (!values.confirmedAdult) errors.confirmed_adult = "required";
+  if (!values.acceptedRules) errors.accepted_rules = "required";
+  if (input.requireDuplicateConfirm && !values.confirmDuplicate) {
+    errors.confirm_duplicate = "required";
+  }
+  return errors;
+}
+
+export function orderedErrorFields(errors: RegistrationFieldErrors): RegistrationFieldName[] {
+  return registrationFieldOrder.filter((field) => errors[field] !== undefined);
+}
+
+function omitFieldErrors(
+  errors: RegistrationFieldErrors,
+  fields: readonly RegistrationFieldName[],
+): RegistrationFieldErrors {
+  const toClear = new Set<string>(fields);
+  let changed = false;
+  const next: RegistrationFieldErrors = {};
+  for (const field of registrationFieldOrder) {
+    const value = errors[field];
+    if (value === undefined) continue;
+    if (toClear.has(field)) {
+      changed = true;
+    } else {
+      next[field] = value;
+    }
+  }
+  return changed ? next : errors;
+}
 
 export type RegistrationFormFields = {
   seatType: SeatType;
@@ -20,7 +128,7 @@ export type RegistrationReceipt<TSummary> = {
 };
 
 export type RegistrationFormView<TSummary> =
-  | { phase: "editing"; sessionsMissing: boolean }
+  | { phase: "editing"; fieldErrors: RegistrationFieldErrors }
   | { phase: "submitting"; pendingReceipt: RegistrationReceipt<TSummary> }
   | { phase: "receipt"; calendarUrl: string; receipt: RegistrationReceipt<TSummary> };
 
@@ -38,8 +146,8 @@ export type RegistrationFormAction<TSummary> =
   | { type: "set_locality"; locality: string }
   | { type: "set_other_locality"; otherLocality: string }
   | { type: "set_site_id"; siteId: string }
-  | { type: "sessions_missing" }
-  | { type: "clear_sessions_missing" }
+  | { type: "validation_failed"; errors: RegistrationFieldErrors }
+  | { type: "clear_field_error"; field: RegistrationFieldName }
   | { type: "submit_start"; receipt: RegistrationReceipt<TSummary> }
   | { type: "submit_result"; result: RegistrationActionResult }
   | { type: "register_another" };
@@ -83,7 +191,7 @@ export function initialRegistrationForm<TSummary>(init: {
     },
     formKey: 0,
     actionStatus: "idle",
-    view: { phase: "editing", sessionsMissing: false },
+    view: { phase: "editing", fieldErrors: {} },
   };
 }
 
@@ -95,9 +203,17 @@ export function registrationFormReducer<TSummary>(
 ): RegistrationFormState<TSummary> {
   switch (action.type) {
     case "set_seat_type": {
+      const toClear: RegistrationFieldName[] = [];
+      if (action.seatType !== "part_time") toClear.push("session_ids");
+      if (action.seatType !== "shared") {
+        toClear.push("partner_first_name", "partner_last_name");
+      }
       const view =
-        state.view.phase === "editing" && action.seatType !== "part_time"
-          ? { phase: "editing" as const, sessionsMissing: false }
+        state.view.phase === "editing" && toClear.length > 0
+          ? {
+              phase: "editing" as const,
+              fieldErrors: omitFieldErrors(state.view.fieldErrors, toClear),
+            }
           : state.view;
       return {
         ...state,
@@ -122,7 +238,16 @@ export function registrationFormReducer<TSummary>(
           second: action.second === state.fields.outline ? "" : action.second,
         },
       };
-    case "set_locality":
+    case "set_locality": {
+      const toClear: RegistrationFieldName[] =
+        action.locality === "other" ? ["locality"] : ["locality", "other_locality"];
+      const view =
+        state.view.phase === "editing"
+          ? {
+              phase: "editing" as const,
+              fieldErrors: omitFieldErrors(state.view.fieldErrors, toClear),
+            }
+          : state.view;
       return {
         ...state,
         fields: {
@@ -130,25 +255,47 @@ export function registrationFormReducer<TSummary>(
           locality: action.locality,
           otherLocality: action.locality === "other" ? state.fields.otherLocality : "",
         },
+        view,
       };
-    case "set_other_locality":
+    }
+    case "set_other_locality": {
+      const view =
+        state.view.phase === "editing"
+          ? {
+              phase: "editing" as const,
+              fieldErrors: omitFieldErrors(state.view.fieldErrors, ["other_locality"]),
+            }
+          : state.view;
       return {
         ...state,
         fields: { ...state.fields, otherLocality: action.otherLocality },
+        view,
       };
-    case "set_site_id":
+    }
+    case "set_site_id": {
+      const view =
+        state.view.phase === "editing"
+          ? {
+              phase: "editing" as const,
+              fieldErrors: omitFieldErrors(state.view.fieldErrors, ["site_id"]),
+            }
+          : state.view;
       return {
         ...state,
         fields: { ...state.fields, siteId: action.siteId },
+        view,
       };
-    case "sessions_missing":
+    }
+    case "validation_failed":
       return state.view.phase === "editing"
-        ? { ...state, view: { phase: "editing", sessionsMissing: true } }
+        ? { ...state, view: { phase: "editing", fieldErrors: action.errors } }
         : state;
-    case "clear_sessions_missing":
-      return state.view.phase === "editing" && state.view.sessionsMissing
-        ? { ...state, view: { phase: "editing", sessionsMissing: false } }
-        : state;
+    case "clear_field_error": {
+      if (state.view.phase !== "editing") return state;
+      const fieldErrors = omitFieldErrors(state.view.fieldErrors, [action.field]);
+      if (fieldErrors === state.view.fieldErrors) return state;
+      return { ...state, view: { phase: "editing", fieldErrors } };
+    }
     case "submit_start":
       return {
         ...state,
@@ -169,7 +316,7 @@ export function registrationFormReducer<TSummary>(
       return {
         ...state,
         actionStatus: action.result.status,
-        view: { phase: "editing", sessionsMissing: false },
+        view: { phase: "editing", fieldErrors: {} },
       };
     }
     case "register_another":
@@ -177,7 +324,7 @@ export function registrationFormReducer<TSummary>(
         fields: state.fields,
         formKey: state.formKey + 1,
         actionStatus: "idle",
-        view: { phase: "editing", sessionsMissing: false },
+        view: { phase: "editing", fieldErrors: {} },
       };
     default:
       return action satisfies never;
